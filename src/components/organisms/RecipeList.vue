@@ -8,7 +8,7 @@ import { useListNavigation } from '@/composables/useListNavigation'
 import { useInfiniteRecipes } from '@/composables/useRecipeQueries'
 import type { Recipe } from '@/types/recipe'
 
-const PER_PAGE = 50
+const PER_PAGE = 18
 const navigation = useListNavigation('recipes')
 const emit = defineEmits<{
   open: [recipe: Recipe]
@@ -18,8 +18,10 @@ const searchTerm = ref(navigation.state.search)
 const isFilterModalOpen = ref(false)
 const mobileFilterTrigger = ref<HTMLButtonElement | null>(null)
 const filterDialog = ref<HTMLElement | null>(null)
+const loadMoreSentinel = ref<HTMLElement | null>(null)
 let bodyOverflowBeforeDialog = ''
 let isBodyScrollLocked = false
+let loadMoreObserver: IntersectionObserver | null = null
 const filters = reactive({
   tag_uuid: navigation.state.filters.tag_uuid ?? '',
   difficulty: navigation.state.filters.difficulty ?? '',
@@ -107,6 +109,26 @@ const loadRemaining = async (): Promise<void> => {
   }
 }
 
+const loadMoreIfVisible = async (): Promise<void> => {
+  if (
+    !hasNextPage.value
+    || isFetchingNextPage.value
+    || isFetchNextPageError.value
+    || !loadMoreSentinel.value
+  ) return
+
+  await fetchNextPage()
+  await nextTick()
+  const sentinel = loadMoreSentinel.value
+  if (
+    sentinel
+    && hasNextPage.value
+    && sentinel.getBoundingClientRect().top < window.innerHeight + 420
+  ) {
+    void loadMoreIfVisible()
+  }
+}
+
 const handleRecipeClick = (recipe: Recipe): void => {
   navigation.save({
     search: searchTerm.value,
@@ -139,11 +161,22 @@ watch(isFilterModalOpen, (isOpen) => {
   }
 })
 
-onMounted(() => {
-  navigation.restoreScroll()
+watch(loadMoreSentinel, (sentinel) => {
+  loadMoreObserver?.disconnect()
+  loadMoreObserver = null
+  if (!sentinel) return
+  loadMoreObserver = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) void loadMoreIfVisible()
+  }, { rootMargin: '420px 0px' })
+  loadMoreObserver.observe(sentinel)
+})
+
+onMounted(async () => {
+  await navigation.restoreScroll()
 })
 
 onBeforeUnmount(() => {
+  loadMoreObserver?.disconnect()
   if (isBodyScrollLocked) document.body.style.overflow = bodyOverflowBeforeDialog
 })
 </script>
@@ -203,6 +236,7 @@ onBeforeUnmount(() => {
           @click="handleRecipeClick(recipe)"
         />
       </div>
+      <div v-if="hasNextPage" ref="loadMoreSentinel" class="recipe-list__sentinel" aria-hidden="true"></div>
     </ResourceList>
 
     <Teleport to="body">
@@ -272,6 +306,11 @@ onBeforeUnmount(() => {
 
 .recipe-list__mobile-filter-trigger {
   display: none;
+}
+
+.recipe-list__sentinel {
+  width: 100%;
+  height: 1px;
 }
 
 .recipe-list :deep(.resource-list__body) {

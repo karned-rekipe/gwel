@@ -19,8 +19,10 @@ defineEmits<{
   display: grid;
   gap: 10px;
   align-items: center;
-  min-height: 44px;
-  padding: 7px 10px;
+  min-height: 52px;
+  padding: 10px 13px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text-secondary);
   cursor: pointer;
@@ -28,7 +30,9 @@ defineEmits<{
 
 .resource-row:hover,
 .resource-row:focus-visible {
-  background: var(--color-surface-muted);
+  border-color: var(--color-border-hover);
+  background: var(--color-accent-softer);
+  box-shadow: var(--shadow-sm);
 }
 
 .resource-row:focus-visible {

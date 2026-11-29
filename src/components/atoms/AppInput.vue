@@ -52,7 +52,7 @@ defineEmits<{
 
 .app-input__label {
   font-size: 0.86rem;
-  font-weight: 600;
+  font-weight: 720;
   color: var(--color-text-secondary);
 }
 
@@ -68,7 +68,7 @@ defineEmits<{
   line-height: 1.4;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: color-mix(in srgb, var(--color-surface) 96%, var(--color-accent-soft));
   color: var(--color-text-primary);
   transition:
     border-color var(--transition-base),
@@ -83,7 +83,8 @@ defineEmits<{
 
 .app-input__field:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.12);
+  background: var(--color-surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 15%, transparent);
 }
 
 .app-input__field:focus-visible {

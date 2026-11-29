@@ -13,6 +13,7 @@ import { useRecipeAIProgress } from '@/composables/useRecipeAIProgress'
 import { ingredientEnrichmentAgentService } from '@/services/ingredientEnrichmentAgentService'
 import { useIngredientWishlistStore } from '@/stores/ingredientWishlistStore'
 import type { Ingredient, Recipe } from '@/types/recipe'
+import type { Supplier } from '@/types/shopping'
 import {
   ingredientDisplayMediaProfile,
   ingredientHasDisplayImage,
@@ -21,6 +22,7 @@ import {
 const props = defineProps<{
   ingredient: Ingredient
   ingredientOptions?: Ingredient[]
+  suppliers?: Supplier[]
 }>()
 
 const emit = defineEmits<{
@@ -52,6 +54,18 @@ const mediaProfile = computed(() => ingredientDisplayMediaProfile(props.ingredie
 const hasImage = computed(() => ingredientHasDisplayImage(props.ingredient))
 const isInWishlist = computed(() => wishlist.has(props.ingredient.uuid))
 const optionNames = computed(() => new Map((props.ingredientOptions ?? []).map((item) => [item.uuid, item.name])))
+const supplierNames = computed(() => new Map((props.suppliers ?? []).map((supplier) => [supplier.uuid, supplier.name])))
+const mainSupplierLabel = computed(() => {
+  const uuid = props.ingredient.main_supplier_uuid
+  if (!uuid) return 'Principal non défini'
+  return supplierNames.value.get(uuid) ?? 'Fournisseur inconnu'
+})
+const secondarySupplierLabel = computed(() => {
+  const names = (props.ingredient.secondary_supplier_uuids ?? [])
+    .filter((uuid) => uuid !== props.ingredient.main_supplier_uuid)
+    .map((uuid) => supplierNames.value.get(uuid) ?? 'Fournisseur inconnu')
+  return names.length ? `Secondaires : ${names.join(', ')}` : 'Aucun fournisseur secondaire'
+})
 
 const seasonalityLabel = computed(() => {
   const profile = props.ingredient.seasonality_profile
@@ -213,7 +227,7 @@ const generate = (): void => {
       <article><span>Unités</span><strong>{{ unitsLabel }}</strong></article>
       <article><span>Conditionnements</span><strong>{{ packagesLabel }}</strong></article>
       <article><span>Substitutions</span><strong>{{ substitutionsLabel }}</strong></article>
-      <article class="ingredient-detail-panel__supplier"><span>Fournisseurs</span><strong>À venir</strong></article>
+      <article><span>Fournisseurs</span><strong>{{ mainSupplierLabel }}</strong><small>{{ secondarySupplierLabel }}</small></article>
     </section>
 
     <section class="ingredient-detail-panel__section">
@@ -307,7 +321,6 @@ const generate = (): void => {
 .ingredient-detail-panel__profiles span { color: var(--color-text-tertiary); font-size: 0.72rem; font-weight: 800; text-transform: uppercase; }
 .ingredient-detail-panel__profiles strong { overflow-wrap: anywhere; font-size: 0.96rem; line-height: 1.4; }
 .ingredient-detail-panel__profiles small { margin-top: auto; color: var(--color-text-tertiary); }
-.ingredient-detail-panel__supplier { border-style: dashed !important; background: color-mix(in srgb, var(--color-secondary) 32%, var(--color-surface)) !important; }
 
 .ingredient-detail-panel__section { padding: clamp(20px, 3vw, 30px); border: 1px solid var(--color-border); border-radius: 20px; background: var(--color-surface); }
 .ingredient-detail-panel__section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }

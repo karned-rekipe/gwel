@@ -40,7 +40,7 @@ defineEmits<{
   cursor: pointer;
   font: inherit;
   font-size: 0.9rem;
-  font-weight: 750;
+  font-weight: 780;
   line-height: 1;
   text-decoration: none;
   white-space: nowrap;

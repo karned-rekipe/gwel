@@ -1,7 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
+import { computed, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import AppButton from '@/components/atoms/AppButton.vue'
 import AppInput from '@/components/atoms/AppInput.vue'
+import IngredientCard from '@/components/ingredients/IngredientCard.vue'
+import IconActionButton from '@/components/resources/IconActionButton.vue'
+import ResourceList from '@/components/resources/ResourceList.vue'
+import ResourceRow from '@/components/resources/ResourceRow.vue'
+import ResourceSearchBar from '@/components/resources/ResourceSearchBar.vue'
 import SettingsNavigation from '@/components/settings/SettingsNavigation.vue'
 import {
   useCreateIngredientGroup,
@@ -18,13 +25,35 @@ import {
 } from '@/composables/useCatalogQueries'
 import { ingredientService } from '@/services/ingredientService'
 import { shoppingService } from '@/services/shoppingService'
+import { supplierKeys } from '@/composables/useSupplierQueries'
 import type { PaginationInfo } from '@/types/api'
-import type { DuplicateGroup, Ingredient, IngredientGroup, IngredientRayon } from '@/types/recipe'
+import type { DuplicateGroup, DuplicateItem, Ingredient, IngredientGroup, IngredientRayon } from '@/types/recipe'
 import type { Supplier, SupplierType } from '@/types/shopping'
 
 type Tab = 'groups' | 'rayons' | 'suppliers' | 'maintenance'
 
-const activeTab = ref<Tab>('groups')
+const props = defineProps<{
+  section: Tab
+}>()
+
+const router = useRouter()
+const activeTab = computed(() => props.section)
+const groupSearchTerm = ref('')
+const rayonSearchTerm = ref('')
+const supplierSearchTerm = ref('')
+const searchTerm = computed({
+  get: () => {
+    if (activeTab.value === 'groups') return groupSearchTerm.value
+    if (activeTab.value === 'rayons') return rayonSearchTerm.value
+    if (activeTab.value === 'suppliers') return supplierSearchTerm.value
+    return ''
+  },
+  set: (value: string) => {
+    if (activeTab.value === 'groups') groupSearchTerm.value = value
+    if (activeTab.value === 'rayons') rayonSearchTerm.value = value
+    if (activeTab.value === 'suppliers') supplierSearchTerm.value = value
+  },
+})
 const editingUuid = ref<string | null>(null)
 const deleteError = ref('')
 const form = reactive({ name: '', description: '', sortOrder: '0' })
@@ -32,18 +61,26 @@ const supplierForm = reactive({ name: '', supplierType: 'store' as SupplierType,
 const suppliers = ref<Supplier[]>([])
 const supplierPagination = ref<PaginationInfo | null>(null)
 const supplierPage = ref(1)
-const supplierSentinel = ref<HTMLElement | null>(null)
 const isLoadingSuppliers = ref(false)
 const isFetchingMoreSuppliers = ref(false)
 const isCreatingSupplier = ref(false)
 const isUpdatingSupplier = ref(false)
+const supplierMessage = ref('')
 const maintenanceMessage = ref('')
 const incompleteIngredients = ref<Ingredient[]>([])
 const isLoadingIncompleteIngredients = ref(false)
 const duplicateTargets = reactive<Record<string, string>>({})
 
-const { data: groups } = useIngredientGroups()
-const { data: rayons } = useIngredientRayons()
+const {
+  data: groups,
+  error: groupsError,
+  isLoading: isLoadingGroups,
+} = useIngredientGroups(groupSearchTerm)
+const {
+  data: rayons,
+  error: rayonsError,
+  isLoading: isLoadingRayons,
+} = useIngredientRayons(rayonSearchTerm)
 const { mutate: createGroup, isPending: isCreatingGroup } = useCreateIngredientGroup()
 const { mutate: updateGroup, isPending: isUpdatingGroup } = useUpdateIngredientGroup()
 const { mutate: deleteGroup, isPending: isDeletingGroup } = useDeleteIngredientGroup()
@@ -51,16 +88,35 @@ const { mutate: createRayon, isPending: isCreatingRayon } = useCreateIngredientR
 const { mutate: updateRayon, isPending: isUpdatingRayon } = useUpdateIngredientRayon()
 const { mutate: deleteRayon, isPending: isDeletingRayon } = useDeleteIngredientRayon()
 const { data: duplicateGroups, refetch: refetchDuplicates } = useIngredientDuplicates()
+const queryClient = useQueryClient()
 const { mutate: runEnrichmentBatch, isPending: isRunningEnrichmentBatch } = useRunIngredientEnrichmentBatch()
 const { mutate: mergeDuplicates, isPending: isMerging } = useMergeIngredientDuplicates()
 
 const rows = computed(() => (activeTab.value === 'groups' ? groups.value ?? [] : rayons.value ?? []))
+const editingRow = computed(() => rows.value.find((row) => row.uuid === editingUuid.value) ?? null)
+const isLoadingRows = computed(() => activeTab.value === 'groups' ? isLoadingGroups.value : isLoadingRayons.value)
+const rowsError = computed(() => activeTab.value === 'groups' ? groupsError.value : rayonsError.value)
+const rowsErrorMessage = computed(() => {
+  const error = rowsError.value
+  return error instanceof Error ? error.message : 'Chargement impossible.'
+})
 const isBusy = computed(() => isCreatingGroup.value || isUpdatingGroup.value || isCreatingRayon.value || isUpdatingRayon.value)
 const isDeleting = computed(() => isDeletingGroup.value || isDeletingRayon.value)
 const hasMoreSuppliers = computed(() => supplierPagination.value?.has_next ?? false)
 const isSavingSupplier = computed(() => isCreatingSupplier.value || isUpdatingSupplier.value)
 const hasIncompleteIngredients = computed(() => incompleteIngredients.value.length > 0)
-let supplierObserver: IntersectionObserver | null = null
+const sectionTitle = computed(() => ({
+  groups: 'Groupes',
+  rayons: 'Rayons',
+  suppliers: 'Fournisseurs',
+  maintenance: 'Maintenance',
+})[activeTab.value])
+const searchPlaceholder = computed(() => ({
+  groups: 'Rechercher un groupe',
+  rayons: 'Rechercher un rayon',
+  suppliers: 'Rechercher un fournisseur',
+  maintenance: '',
+})[activeTab.value])
 
 const supplierTypeLabels: Record<SupplierType, string> = {
   store: 'Magasin',
@@ -79,9 +135,9 @@ const resetForm = (): void => {
   editingUuid.value = null
 }
 
-const selectTab = async (tab: Tab): Promise<void> => {
-  activeTab.value = tab
+const loadSection = async (tab: Tab): Promise<void> => {
   deleteError.value = ''
+  supplierMessage.value = ''
   resetForm()
   if (tab === 'suppliers' && suppliers.value.length === 0) {
     await loadSuppliers(true)
@@ -89,8 +145,6 @@ const selectTab = async (tab: Tab): Promise<void> => {
   if (tab === 'maintenance') {
     await Promise.all([loadIncompleteIngredients(), refetchDuplicates()])
   }
-  await nextTick()
-  observeSupplierSentinel()
 }
 
 const isIngredientIncomplete = (ingredient: Ingredient): boolean =>
@@ -146,7 +200,7 @@ const enrichIncompleteIngredients = (): void => {
 }
 
 const mergeDuplicateGroup = (group: DuplicateGroup): void => {
-  const targetUuid = duplicateTargets[group.normalized_name] || group.items[0]?.uuid
+  const targetUuid = duplicateTargets[group.normalized_name]
   if (!targetUuid) return
   mergeDuplicates(
     {
@@ -156,6 +210,7 @@ const mergeDuplicateGroup = (group: DuplicateGroup): void => {
     {
       onSuccess: async () => {
         maintenanceMessage.value = `Fusion réalisée pour ${group.normalized_name}.`
+        delete duplicateTargets[group.normalized_name]
         await refetchDuplicates()
       },
       onError: (err) => {
@@ -163,6 +218,13 @@ const mergeDuplicateGroup = (group: DuplicateGroup): void => {
       },
     },
   )
+}
+
+const duplicateTargetName = (group: DuplicateGroup): string =>
+  group.items.find((item) => item.uuid === duplicateTargets[group.normalized_name])?.name ?? ''
+
+const openDuplicateIngredient = (item: DuplicateItem): void => {
+  void router.push({ name: 'ingredients-detail', params: { id: item.uuid } })
 }
 
 const editRow = (row: IngredientGroup | IngredientRayon): void => {
@@ -203,14 +265,23 @@ const submit = (): void => {
 }
 
 const removeRow = (row: IngredientGroup | IngredientRayon): void => {
+  if (!window.confirm(`Supprimer « ${row.name} » ?`)) return
   deleteError.value = ''
-  const options = { onError: (err: Error) => { deleteError.value = err.message } }
+  const options = {
+    onSuccess: resetForm,
+    onError: (err: Error) => { deleteError.value = err.message },
+  }
   if (activeTab.value === 'groups') deleteGroup(row.uuid, options)
   else deleteRayon(row.uuid, options)
 }
 
+const removeEditingRow = (): void => {
+  if (editingRow.value) removeRow(editingRow.value)
+}
+
 const loadSuppliers = async (reset = false): Promise<void> => {
   if (reset) {
+    deleteError.value = ''
     supplierPage.value = 1
     supplierPagination.value = null
     suppliers.value = []
@@ -218,7 +289,11 @@ const loadSuppliers = async (reset = false): Promise<void> => {
   isLoadingSuppliers.value = reset
   isFetchingMoreSuppliers.value = !reset
   try {
-    const response = await shoppingService.listSuppliers({ page: supplierPage.value, per_page: 20 })
+    const response = await shoppingService.listSuppliers({
+      page: supplierPage.value,
+      per_page: 20,
+      name: supplierSearchTerm.value.trim() || undefined,
+    })
     suppliers.value = reset ? response.data : [...suppliers.value, ...response.data]
     supplierPagination.value = response.pagination
   } catch (err) {
@@ -235,22 +310,32 @@ const loadMoreSuppliers = async (): Promise<void> => {
   await loadSuppliers()
 }
 
-const observeSupplierSentinel = (): void => {
-  supplierObserver?.disconnect()
-  supplierObserver = null
-  if (activeTab.value !== 'suppliers' || !hasMoreSuppliers.value || !supplierSentinel.value) return
-  supplierObserver = new IntersectionObserver((entries) => {
-    if (entries.some((entry) => entry.isIntersecting)) {
-      void loadMoreSuppliers()
+const loadRemainingSuppliers = async (): Promise<void> => {
+  if (!hasMoreSuppliers.value || isFetchingMoreSuppliers.value) return
+  isFetchingMoreSuppliers.value = true
+  try {
+    while (supplierPagination.value?.has_next) {
+      supplierPage.value = supplierPagination.value.next_page ?? supplierPage.value + 1
+      const response = await shoppingService.listSuppliers({
+        page: supplierPage.value,
+        per_page: 20,
+        name: supplierSearchTerm.value.trim() || undefined,
+      })
+      suppliers.value = [...suppliers.value, ...response.data]
+      supplierPagination.value = response.pagination
     }
-  }, { rootMargin: '160px' })
-  supplierObserver.observe(supplierSentinel.value)
+  } catch (err) {
+    deleteError.value = err instanceof Error ? err.message : 'Chargement fournisseurs impossible.'
+  } finally {
+    isFetchingMoreSuppliers.value = false
+  }
 }
 
 const submitSupplier = async (): Promise<void> => {
   const name = supplierForm.name.trim()
   if (!name) return
   deleteError.value = ''
+  supplierMessage.value = ''
 
   const payload = {
     name,
@@ -267,8 +352,10 @@ const submitSupplier = async (): Promise<void> => {
     isUpdatingSupplier.value = true
     try {
       const updated = await shoppingService.updateSupplier(supplier.uuid, supplier.version, payload)
-      suppliers.value = suppliers.value.map((candidate) => (candidate.uuid === updated.uuid ? updated : candidate))
+      await queryClient.invalidateQueries({ queryKey: supplierKeys.all })
       resetForm()
+      await loadSuppliers(true)
+      supplierMessage.value = `${updated.name} a été mis à jour.`
     } catch (err) {
       deleteError.value = err instanceof Error ? err.message : 'Modification fournisseur impossible.'
     } finally {
@@ -282,6 +369,8 @@ const submitSupplier = async (): Promise<void> => {
     await shoppingService.createSupplier(payload)
     resetForm()
     await loadSuppliers(true)
+    await queryClient.invalidateQueries({ queryKey: supplierKeys.all })
+    supplierMessage.value = `${name} a été créé.`
   } catch (err) {
     deleteError.value = err instanceof Error ? err.message : 'Création fournisseur impossible.'
   } finally {
@@ -289,32 +378,31 @@ const submitSupplier = async (): Promise<void> => {
   }
 }
 
-watch([hasMoreSuppliers, supplierSentinel], async () => {
-  await nextTick()
-  observeSupplierSentinel()
+watch(supplierSearchTerm, () => {
+  if (activeTab.value === 'suppliers') void loadSuppliers(true)
 })
 
-onBeforeUnmount(() => {
-  supplierObserver?.disconnect()
-})
+watch(
+  () => props.section,
+  (section) => {
+    void loadSection(section)
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
   <main class="settings-view">
-    <SettingsNavigation />
-
-    <header class="settings-view__tabs">
-      <button :class="{ 'settings-view__tab--active': activeTab === 'groups' }" @click="selectTab('groups')">Groupes</button>
-      <button :class="{ 'settings-view__tab--active': activeTab === 'rayons' }" @click="selectTab('rayons')">Rayons</button>
-      <button :class="{ 'settings-view__tab--active': activeTab === 'suppliers' }" @click="selectTab('suppliers')">Fournisseurs</button>
-      <button :class="{ 'settings-view__tab--active': activeTab === 'maintenance' }" @click="selectTab('maintenance')">Maintenance</button>
-    </header>
+    <SettingsNavigation :title="sectionTitle" />
 
     <section v-if="activeTab === 'groups' || activeTab === 'rayons'" class="settings-view__editor">
       <AppInput id="setting-name" v-model="form.name" label="Nom" placeholder="Légumes" />
       <AppInput id="setting-description" v-model="form.description" label="Description" placeholder="Optionnel" />
       <AppInput id="setting-order" v-model="form.sortOrder" type="number" label="Ordre" placeholder="0" />
       <div class="settings-view__actions">
+        <AppButton v-if="editingUuid" variant="danger" :disabled="isDeleting" @click="removeEditingRow">
+          Supprimer
+        </AppButton>
         <AppButton v-if="editingUuid" variant="secondary" @click="resetForm">Annuler</AppButton>
         <AppButton :disabled="!form.name.trim() || isBusy" @click="submit">{{ editingUuid ? 'Enregistrer' : 'Créer' }}</AppButton>
       </div>
@@ -341,40 +429,74 @@ onBeforeUnmount(() => {
     </section>
 
     <p v-if="deleteError" class="settings-view__error">{{ deleteError }}</p>
+    <p v-if="supplierMessage" class="settings-view__success" role="status">{{ supplierMessage }}</p>
     <p v-if="maintenanceMessage" class="settings-view__error settings-view__error--neutral">{{ maintenanceMessage }}</p>
 
-    <section v-if="activeTab === 'groups' || activeTab === 'rayons'" class="settings-view__list">
-      <article v-for="row in rows" :key="row.uuid" class="settings-view__row">
-        <strong>{{ row.name }}</strong>
-        <span>{{ row.slug }}</span>
-        <span>{{ row.description || '—' }}</span>
-        <span>{{ row.sort_order }}</span>
-        <div class="settings-view__actions">
-          <AppButton variant="secondary" @click="editRow(row)">Modifier</AppButton>
-          <AppButton variant="danger" :disabled="isDeleting" @click="removeRow(row)">Supprimer</AppButton>
-        </div>
-      </article>
-    </section>
-
-    <section v-else-if="activeTab === 'suppliers'" class="settings-view__list">
-      <p v-if="isLoadingSuppliers" class="settings-view__state">Chargement…</p>
-      <p v-else-if="!suppliers.length" class="settings-view__state">Aucun fournisseur.</p>
-      <template v-else>
-        <article v-for="supplier in suppliers" :key="supplier.uuid" class="settings-view__row settings-view__row--supplier">
-          <strong>{{ supplier.name }}</strong>
-          <span>{{ supplierTypeLabels[supplier.supplier_type] }}</span>
-          <span>{{ supplier.notes || '—' }}</span>
-          <div class="settings-view__actions">
-            <AppButton variant="secondary" :disabled="isSavingSupplier" @click="editSupplier(supplier)">Modifier</AppButton>
-          </div>
-        </article>
+    <ResourceList
+      v-if="activeTab === 'groups' || activeTab === 'rayons'"
+      class="settings-view__list"
+      :is-loading="isLoadingRows"
+      :is-error="!!rowsError"
+      :error-message="rowsErrorMessage"
+      :is-empty="!isLoadingRows && rows.length === 0"
+      :loaded-count="rows.length"
+      :total="rows.length"
+    >
+      <template #toolbar>
+        <ResourceSearchBar v-model="searchTerm" :placeholder="searchPlaceholder" />
       </template>
-      <div v-if="hasMoreSuppliers" ref="supplierSentinel" class="settings-view__footer">
-        <AppButton variant="secondary" :disabled="isFetchingMoreSuppliers" @click="loadMoreSuppliers">
-          {{ isFetchingMoreSuppliers ? 'Chargement…' : 'Charger plus' }}
-        </AppButton>
-      </div>
-    </section>
+
+      <ResourceRow
+        v-for="row in rows"
+        :key="row.uuid"
+        columns="minmax(0, 1.15fr) minmax(0, 1fr) auto auto"
+        @click="editRow(row)"
+      >
+        <div class="settings-view__identity">
+          <strong>{{ row.name }}</strong>
+          <small>{{ row.slug }}</small>
+        </div>
+        <span>{{ row.description || 'Aucune description' }}</span>
+        <span class="settings-view__order">Ordre {{ row.sort_order }}</span>
+        <span class="settings-view__row-actions">
+          <IconActionButton label="Modifier" icon="✎" @click="editRow(row)" />
+        </span>
+      </ResourceRow>
+    </ResourceList>
+
+    <ResourceList
+      v-else-if="activeTab === 'suppliers'"
+      class="settings-view__list"
+      :is-loading="isLoadingSuppliers"
+      :is-empty="!isLoadingSuppliers && suppliers.length === 0"
+      :loaded-count="suppliers.length"
+      :total="supplierPagination?.total ?? suppliers.length"
+      :per-page="20"
+      :has-next="hasMoreSuppliers"
+      :is-fetching-more="isFetchingMoreSuppliers"
+      @load-more="loadMoreSuppliers"
+      @load-remaining="loadRemainingSuppliers"
+    >
+      <template #toolbar>
+        <ResourceSearchBar v-model="searchTerm" :placeholder="searchPlaceholder" />
+      </template>
+
+      <ResourceRow
+        v-for="supplier in suppliers"
+        :key="supplier.uuid"
+        columns="minmax(0, 1.1fr) minmax(0, 1fr) auto"
+        @click="editSupplier(supplier)"
+      >
+        <div class="settings-view__identity">
+          <strong>{{ supplier.name }}</strong>
+          <small>{{ supplierTypeLabels[supplier.supplier_type] }}</small>
+        </div>
+        <span>{{ supplier.notes || 'Aucune note' }}</span>
+        <span class="settings-view__row-actions">
+          <IconActionButton label="Modifier" icon="✎" :disabled="isSavingSupplier" @click="editSupplier(supplier)" />
+        </span>
+      </ResourceRow>
+    </ResourceList>
 
     <section v-else class="settings-view__maintenance">
       <article class="settings-view__maintenance-card">
@@ -404,11 +526,35 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="duplicateGroups?.length" class="settings-view__dedupe">
           <div v-for="group in duplicateGroups" :key="group.normalized_name" class="settings-view__dedupe-row">
-            <strong>{{ group.normalized_name }}</strong>
-            <select v-model="duplicateTargets[group.normalized_name]">
-              <option v-for="item in group.items" :key="item.uuid" :value="item.uuid">{{ item.name }}</option>
-            </select>
-            <AppButton variant="secondary" :disabled="isMerging" @click="mergeDuplicateGroup(group)">Fusionner</AppButton>
+            <div class="settings-view__dedupe-heading">
+              <strong>{{ group.normalized_name }}</strong>
+              <span>Choisissez explicitement la fiche à conserver. Ouvrez une fiche pour comparer son contenu.</span>
+            </div>
+            <div class="settings-view__dedupe-options" role="radiogroup" :aria-label="`Fiche ${group.normalized_name} à conserver`">
+              <article
+                v-for="item in group.items"
+                :key="item.uuid"
+                class="settings-view__dedupe-option"
+                :class="{ 'settings-view__dedupe-option--selected': duplicateTargets[group.normalized_name] === item.uuid }"
+              >
+                <IngredientCard
+                  :name="item.name"
+                  action-label="Ouvrir la fiche"
+                  @click="openDuplicateIngredient(item)"
+                />
+                <label>
+                  <input v-model="duplicateTargets[group.normalized_name]" type="radio" :value="item.uuid" />
+                  <span>Conserver cette fiche</span>
+                  <small>{{ item.uuid.slice(0, 8) }}</small>
+                </label>
+              </article>
+            </div>
+            <AppButton
+              :disabled="isMerging || !duplicateTargets[group.normalized_name]"
+              @click="mergeDuplicateGroup(group)"
+            >
+              {{ duplicateTargetName(group) ? `Fusionner vers ${duplicateTargetName(group)}` : 'Sélectionnez la fiche à conserver' }}
+            </AppButton>
           </div>
         </div>
       </article>
@@ -418,48 +564,22 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .settings-view {
-  max-width: 1180px;
+  max-width: var(--page-max-width);
   margin: 0 auto;
-  padding: 24px 24px 56px;
-}
-
-.settings-view__tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.settings-view__tabs button {
-  min-height: 38px;
-  padding: 8px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-weight: 650;
-}
-
-.settings-view__tab--active {
-  color: var(--color-text-primary) !important;
-  background: var(--color-secondary-dark) !important;
-}
-
-.settings-view__editor,
-.settings-view__row {
-  display: grid;
-  gap: 8px;
+  padding: clamp(26px, 4vw, 52px) var(--page-gutter) 72px;
 }
 
 .settings-view__editor {
+  display: grid;
+  gap: 8px;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   align-items: end;
-  padding: 14px;
+  padding: 20px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
-  margin-bottom: 12px;
+  box-shadow: var(--shadow-sm);
+  margin-bottom: 18px;
 }
 
 .settings-view__field {
@@ -480,29 +600,32 @@ onBeforeUnmount(() => {
   padding: 8px 10px;
 }
 
-.settings-view__list {
+.settings-view__identity {
+  min-width: 0;
   display: grid;
-  gap: 1px;
+  gap: 2px;
+}
+
+.settings-view__identity strong {
   overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-border);
-}
-
-.settings-view__row {
-  grid-template-columns: minmax(0, 1fr) 160px minmax(0, 1fr) 80px auto;
-  align-items: center;
-  padding: 10px 12px;
-  background: var(--color-surface);
-  color: var(--color-text-secondary);
-}
-
-.settings-view__row--supplier {
-  grid-template-columns: minmax(0, 1fr) 160px minmax(0, 1.4fr) auto;
-}
-
-.settings-view__row strong {
   color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-view__identity small,
+.settings-view__order {
+  color: var(--color-text-tertiary);
+  font-size: 0.78rem;
+}
+
+.settings-view__row-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.settings-view__list :deep(.resource-row) {
+  box-shadow: var(--shadow-sm);
 }
 
 .settings-view__actions {
@@ -513,8 +636,7 @@ onBeforeUnmount(() => {
 }
 
 .settings-view__error,
-.settings-view__state,
-.settings-view__footer {
+.settings-view__success {
   margin: 0;
   padding: 14px;
   background: var(--color-surface);
@@ -531,27 +653,26 @@ onBeforeUnmount(() => {
   color: var(--color-text-secondary);
 }
 
-.settings-view__state {
-  color: var(--color-text-secondary);
-}
-
-.settings-view__footer {
-  display: flex;
-  justify-content: center;
+.settings-view__success {
+  margin-bottom: 12px;
+  border-radius: var(--radius-md);
+  color: var(--color-success, #25733a);
+  font-weight: 650;
 }
 
 .settings-view__maintenance {
   display: grid;
-  gap: 12px;
+  gap: 16px;
 }
 
 .settings-view__maintenance-card {
   display: grid;
   gap: 14px;
-  padding: 16px;
+  padding: 20px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .settings-view__maintenance-card h2,
@@ -573,37 +694,134 @@ onBeforeUnmount(() => {
 
 .settings-view__dedupe {
   display: grid;
-  gap: 1px;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-border);
+  gap: 14px;
 }
 
 .settings-view__dedupe-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(180px, 280px) auto;
-  gap: 8px;
-  align-items: center;
-  padding: 8px 10px;
-  background: var(--color-surface);
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-softer);
 }
 
-.settings-view__dedupe-row select {
-  min-height: 38px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
+.settings-view__dedupe-heading {
+  display: grid;
+  gap: 4px;
+}
+
+.settings-view__dedupe-heading strong {
   color: var(--color-text-primary);
-  font: inherit;
-  padding: 8px 10px;
+  font-size: 1rem;
+}
+
+.settings-view__dedupe-heading span {
+  color: var(--color-text-secondary);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.settings-view__dedupe-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.settings-view__dedupe-option {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  transition: border-color var(--transition-base), box-shadow var(--transition-base);
+}
+
+.settings-view__dedupe-option--selected {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 13%, transparent);
+}
+
+.settings-view__dedupe-option label {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  color: var(--color-primary-dark);
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 750;
+}
+
+.settings-view__dedupe-option input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primary);
+}
+
+.settings-view__dedupe-option small {
+  overflow: hidden;
+  margin-left: auto;
+  color: var(--color-text-tertiary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (max-width: 900px) {
-  .settings-view__row,
-  .settings-view__row--supplier,
+  .settings-view {
+    padding: 22px 12px 52px;
+  }
+
+  .settings-view__list :deep(.resource-row) {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+  }
+
+  .settings-view__list :deep(.resource-row > :nth-child(2)),
+  .settings-view__list :deep(.resource-row > :nth-child(3)) {
+    grid-column: 1;
+  }
+
+  .settings-view__row-actions {
+    grid-column: 2 !important;
+    grid-row: 1;
+  }
+
+  .settings-view__actions {
+    justify-content: stretch;
+  }
+
+  .settings-view__actions > * {
+    flex: 1;
+  }
+}
+
+@media (max-width: 440px) {
   .settings-view__dedupe-row {
-    grid-template-columns: minmax(0, 1fr);
+    padding: 10px;
+  }
+
+  .settings-view__dedupe-options {
+    gap: 8px;
+  }
+
+  .settings-view__dedupe-option {
+    padding: 5px;
+  }
+
+  .settings-view__dedupe-option label {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .settings-view__dedupe-option small {
+    width: 100%;
+    margin-left: 0;
   }
 }
 </style>

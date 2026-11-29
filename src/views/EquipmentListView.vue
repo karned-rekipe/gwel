@@ -449,7 +449,16 @@ onMounted(async () => {
 }
 
 .equipment-page__toolbar {
+  position: sticky;
+  z-index: 30;
+  top: 68px;
   margin-bottom: 14px;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-background) 91%, transparent);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: saturate(150%) blur(18px);
 }
 
 .equipment-page__toolbar-actions {
@@ -628,18 +637,16 @@ onMounted(async () => {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .equipment-page__toolbar :deep(.resource-search) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .equipment-page__toolbar-actions,
   .equipment-page__modal-actions {
     justify-content: stretch;
   }
 
-  .equipment-page__toolbar-actions > *,
   .equipment-page__modal-actions > * {
     flex: 1;
+  }
+
+  .equipment-page__toolbar-actions {
+    flex-wrap: nowrap;
   }
 
 }

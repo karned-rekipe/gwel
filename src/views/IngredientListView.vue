@@ -800,7 +800,16 @@ onMounted(async () => {
 }
 
 .ingredient-page__toolbar {
+  position: sticky;
+  z-index: 30;
+  top: 68px;
   margin-bottom: 14px;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-background) 91%, transparent);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: saturate(150%) blur(18px);
 }
 
 .ingredient-page__toolbar-actions {
@@ -1126,14 +1135,8 @@ onMounted(async () => {
     padding-top: 14px;
   }
 
-  :deep(.resource-search) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .ingredient-page__toolbar-actions {
-    width: 100%;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    flex-wrap: nowrap;
   }
 
   .ingredient-page__settings {

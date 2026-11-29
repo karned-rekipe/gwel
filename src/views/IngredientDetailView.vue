@@ -13,6 +13,7 @@ import {
   useIngredients,
   useUpdateIngredient,
 } from '@/composables/useCatalogQueries'
+import { useSuppliers } from '@/composables/useSupplierQueries'
 import type { IngredientPayload } from '@/types/recipe'
 
 const route = useRoute()
@@ -23,6 +24,7 @@ const { data: ingredient, isLoading, isError, error } = useIngredient(ingredient
 const { data: ingredients } = useIngredients()
 const { data: groups } = useIngredientGroups()
 const { data: rayons } = useIngredientRayons()
+const { data: suppliers } = useSuppliers()
 const { mutate: updateIngredient, isPending: isSaving, error: saveError } = useUpdateIngredient()
 const { mutate: deleteIngredient, isPending: isDeleting, error: deleteError } = useDeleteIngredient()
 
@@ -47,6 +49,7 @@ const remove = (): void => {
       v-else-if="mode === 'detail'"
       :ingredient="ingredient"
       :ingredient-options="ingredients ?? []"
+      :suppliers="suppliers ?? []"
       @edit="mode = 'edit'"
       @open-recipe="router.push({ name: 'recipes-detail', params: { id: $event.uuid } })"
     />
@@ -56,6 +59,7 @@ const remove = (): void => {
         :ingredient-options="ingredients ?? []"
         :groups="groups ?? []"
         :rayons="rayons ?? []"
+        :suppliers="suppliers ?? []"
         :is-saving="isSaving"
         :is-deleting="isDeleting"
         :error="saveError?.message || deleteError?.message"

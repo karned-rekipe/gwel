@@ -26,7 +26,7 @@ const nextCount = computed(() => Math.min(pageSize.value, remainingCount.value))
 
 <template>
   <section class="resource-list">
-    <div class="resource-list__toolbar">
+    <div v-if="$slots.toolbar" class="resource-list__toolbar">
       <slot name="toolbar" />
     </div>
 
@@ -53,21 +53,23 @@ const nextCount = computed(() => Math.min(pageSize.value, remainingCount.value))
 <style scoped>
 .resource-list {
   display: grid;
-  gap: 10px;
+  gap: 14px;
 }
 
 .resource-list__body {
   display: grid;
-  gap: 1px;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-border);
+  gap: 8px;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .resource-list__state {
   margin: 0;
   padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
   color: var(--color-text-secondary);
 }

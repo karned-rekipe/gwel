@@ -12,6 +12,7 @@ import {
   useDeleteIngredient,
   useUpdateIngredient,
 } from '@/composables/useCatalogQueries'
+import { useSuppliers } from '@/composables/useSupplierQueries'
 import type { Ingredient, IngredientPayload, Recipe } from '@/types/recipe'
 
 const props = defineProps<{
@@ -35,6 +36,7 @@ const { data: ingredient, isLoading, isError, error, refetch } = useIngredient(i
 const { data: ingredients } = useIngredients()
 const { data: groups } = useIngredientGroups()
 const { data: rayons } = useIngredientRayons()
+const { data: suppliers } = useSuppliers()
 const { mutate: updateIngredient, isPending: isSaving, error: saveError } = useUpdateIngredient()
 const { mutate: deleteIngredient, isPending: isDeleting, error: deleteError } = useDeleteIngredient()
 const title = computed(() => ingredient.value?.name || props.fallbackTitle)
@@ -93,6 +95,7 @@ const remove = (): void => {
       v-else-if="mode === 'detail'"
       :ingredient="ingredient"
       :ingredient-options="ingredients ?? []"
+      :suppliers="suppliers ?? []"
       @edit="mode = 'edit'"
       @updated="handleUpdated"
       @open-recipe="$emit('openRecipe', $event)"
@@ -103,6 +106,7 @@ const remove = (): void => {
       :ingredient-options="ingredients ?? []"
       :groups="groups ?? []"
       :rayons="rayons ?? []"
+      :suppliers="suppliers ?? []"
       :is-saving="isSaving"
       :is-deleting="isDeleting"
       :error="saveError?.message || deleteError?.message"

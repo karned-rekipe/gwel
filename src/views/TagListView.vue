@@ -8,7 +8,7 @@ import ResourceList from '@/components/resources/ResourceList.vue'
 import ResourceRow from '@/components/resources/ResourceRow.vue'
 import ResourceSearchBar from '@/components/resources/ResourceSearchBar.vue'
 import SettingsNavigation from '@/components/settings/SettingsNavigation.vue'
-import { useCreateTag, useDeleteTag, useUpdateTag } from '@/composables/useCatalogQueries'
+import { useCreateTag, useUpdateTag } from '@/composables/useCatalogQueries'
 import { useListNavigation } from '@/composables/useListNavigation'
 import { tagService } from '@/services/tagService'
 import type { Tag, TagCategory } from '@/types/recipe'
@@ -25,7 +25,6 @@ const isLoading = ref(false)
 const isFetchingMore = ref(false)
 const loadError = ref('')
 const editingUuid = ref<string | null>(null)
-const deleteError = ref('')
 const form = reactive({
   name: '',
   category: 'other' as TagCategory,
@@ -34,7 +33,6 @@ const form = reactive({
 
 const { mutate: createTag, isPending: isCreating } = useCreateTag()
 const { mutate: updateTag, isPending: isUpdating } = useUpdateTag()
-const { mutate: deleteTag, isPending: isDeleting } = useDeleteTag()
 
 const total = computed(() => pagination.value?.total ?? tags.value.length)
 const hasNext = computed(() => pagination.value?.has_next ?? false)
@@ -121,18 +119,6 @@ const submit = (): void => {
   createTag(payload, { onSuccess })
 }
 
-const removeTag = (tag: Tag): void => {
-  deleteError.value = ''
-  deleteTag(tag.uuid, {
-    onSuccess: async () => {
-      await reload(currentPage.value)
-    },
-    onError: (err) => {
-      deleteError.value = err.message
-    },
-  })
-}
-
 const openTag = (tag: Tag): void => {
   navigation.navigateToDetail(
     router,
@@ -155,7 +141,7 @@ onMounted(async () => {
 
 <template>
   <main class="resource-page">
-    <SettingsNavigation />
+    <SettingsNavigation title="Tags" />
 
     <section class="resource-page__editor">
       <AppInput id="tag-name" v-model="form.name" label="Nom" placeholder="Végan" required />
@@ -177,8 +163,6 @@ onMounted(async () => {
         </AppButton>
       </div>
     </section>
-
-    <p v-if="deleteError" class="resource-page__error">{{ deleteError }}</p>
 
     <ResourceList
       :is-loading="isLoading"
@@ -208,7 +192,6 @@ onMounted(async () => {
         <span>{{ tag.slug }}</span>
         <span class="resource-page__row-actions">
           <IconActionButton label="Modifier" icon="✎" @click="editTag(tag)" />
-          <IconActionButton label="Supprimer" icon="×" variant="danger" :disabled="isDeleting" @click="removeTag(tag)" />
         </span>
       </ResourceRow>
     </ResourceList>
@@ -217,21 +200,22 @@ onMounted(async () => {
 
 <style scoped>
 .resource-page {
-  max-width: 1180px;
+  max-width: var(--page-max-width);
   margin: 0 auto;
-  padding: 18px 20px 48px;
+  padding: clamp(26px, 4vw, 52px) var(--page-gutter) 72px;
 }
 
 .resource-page__editor {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 8px;
+  gap: 12px;
   align-items: end;
-  margin-bottom: 10px;
-  padding: 10px;
+  margin-bottom: 18px;
+  padding: 20px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .resource-page__field {
@@ -271,5 +255,37 @@ onMounted(async () => {
   margin: 0 0 10px;
   color: var(--color-danger);
   font-weight: 650;
+}
+
+@media (max-width: 720px) {
+  .resource-page {
+    padding: 22px 12px 52px;
+  }
+
+  .resource-page__editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .resource-page__actions {
+    justify-content: stretch;
+  }
+
+  .resource-page__actions > * {
+    flex: 1;
+  }
+
+  .resource-page :deep(.resource-row) {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+  }
+
+  .resource-page :deep(.resource-row > :nth-child(2)),
+  .resource-page :deep(.resource-row > :nth-child(3)) {
+    grid-column: 1 / -1;
+  }
+
+  .resource-page__row-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
 }
 </style>

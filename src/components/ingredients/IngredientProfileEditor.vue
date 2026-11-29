@@ -16,12 +16,14 @@ import type {
   IngredientUnitConversion,
   IngredientUnitProfile,
 } from '@/types/recipe'
+import type { Supplier } from '@/types/shopping'
 
 const props = defineProps<{
   ingredient: Ingredient
   groups?: IngredientGroup[]
   rayons?: IngredientRayon[]
   ingredientOptions?: Ingredient[]
+  suppliers?: Supplier[]
   isSaving?: boolean
   isDeleting?: boolean
   error?: string
@@ -78,7 +80,7 @@ interface ConversionRow { from: string; to: string; factor: string }
 interface PackageRow { label: string; packageUnit: PackageUnit; quantity: string; netUnit: NetUnit }
 
 const form = reactive({
-  name: '', groupUuid: '', rayonUuid: '',
+  name: '', groupUuid: '', rayonUuid: '', mainSupplierUuid: '', secondarySupplierUuids: [] as string[],
   availabilityType: 'unknown' as AvailabilityType,
   selectedMonths: [] as number[], peakMonths: [] as number[], geography: '', seasonalityValidated: false,
   kcalPer100g: '', kcalPer100ml: '', nutriScore: 'unknown' as NutriScore, ciqualCode: '', nutritionValidated: false,
@@ -101,6 +103,9 @@ const ingredientChoices = computed(() =>
     .slice()
     .sort((left, right) => left.name.localeCompare(right.name, 'fr')),
 )
+const supplierChoices = computed(() =>
+  (props.suppliers ?? []).slice().sort((left, right) => left.name.localeCompare(right.name, 'fr')),
+)
 const visibleIngredientChoices = computed(() => {
   const query = substitutionSearch.value.trim().toLocaleLowerCase('fr-FR')
   return ingredientChoices.value
@@ -122,6 +127,8 @@ const syncForm = (ingredient: Ingredient): void => {
   form.name = ingredient.name
   form.groupUuid = ingredient.group_uuid ?? ''
   form.rayonUuid = ingredient.rayon_uuid ?? ''
+  form.mainSupplierUuid = ingredient.main_supplier_uuid ?? ''
+  form.secondarySupplierUuids = [...(ingredient.secondary_supplier_uuids ?? [])]
   form.availabilityType = ingredient.seasonality_profile.availability_type
   form.selectedMonths = Object.entries(ingredient.seasonality_profile.months).filter(([, score]) => Number(score) > 0).map(([month]) => Number(month))
   form.peakMonths = Object.entries(ingredient.seasonality_profile.months).filter(([, score]) => Number(score) >= 3).map(([month]) => Number(month))
@@ -153,6 +160,9 @@ const syncForm = (ingredient: Ingredient): void => {
 }
 
 watch(() => props.ingredient, syncForm, { immediate: true })
+watch(() => form.mainSupplierUuid, (uuid) => {
+  if (uuid) form.secondarySupplierUuids = form.secondarySupplierUuids.filter((candidate) => candidate !== uuid)
+})
 
 const toggleMonth = (month: number): void => {
   if (!form.selectedMonths.includes(month)) {
@@ -241,6 +251,8 @@ const save = (): void => {
 
   emit('save', {
     name, group_uuid: form.groupUuid || null, rayon_uuid: form.rayonUuid || null,
+    main_supplier_uuid: form.mainSupplierUuid || null,
+    secondary_supplier_uuids: form.secondarySupplierUuids.filter((uuid) => uuid !== form.mainSupplierUuid),
     unit: form.recipeUnit.trim() || (form.referenceUnit !== 'unknown' ? form.referenceUnit : null),
     season_months: months, seasonality_profile: seasonalityProfile, nutrition_profile: nutritionProfile,
     sustainability_profile: sustainabilityProfile, allergen_profile: allergenProfile, unit_profile: unitProfile,
@@ -265,7 +277,7 @@ const save = (): void => {
         <a href="#ingredient-units">Unités</a>
         <a href="#ingredient-packages">Conditionnements</a>
         <a href="#ingredient-substitutions">Substitutions</a>
-        <span>Fournisseurs · à venir</span>
+        <a href="#ingredient-suppliers">Fournisseurs</a>
       </nav>
 
       <div class="ingredient-editor__content">
@@ -373,9 +385,36 @@ const save = (): void => {
       <label class="ingredient-editor__validation"><input v-model="form.substitutionValidated" type="checkbox" /><span>Informations vérifiées</span></label>
     </section>
 
-    <section class="ingredient-editor__section ingredient-editor__section--deferred">
-      <div class="ingredient-editor__section-title"><div><h3>Fournisseurs</h3><p>Cette section sera reliée au catalogue fournisseurs lors de la prochaine itération.</p></div></div>
-      <span class="ingredient-editor__coming-soon">Section réservée</span>
+    <section id="ingredient-suppliers" class="ingredient-editor__section">
+      <div class="ingredient-editor__section-title"><div><h3>Fournisseurs</h3><p>Définissez le fournisseur privilégié et les alternatives possibles pour cet ingrédient.</p></div></div>
+      <p v-if="!supplierChoices.length" class="ingredient-editor__helper">
+        Aucun fournisseur configuré. Ajoutez-en un depuis la configuration des ingrédients.
+      </p>
+      <div v-else class="ingredient-editor__fields ingredient-editor__fields--two">
+        <label>
+          <span>Fournisseur principal</span>
+          <select v-model="form.mainSupplierUuid">
+            <option value="">Non défini</option>
+            <option v-for="supplier in supplierChoices" :key="supplier.uuid" :value="supplier.uuid">
+              {{ supplier.name }}
+            </option>
+          </select>
+        </label>
+        <fieldset class="ingredient-editor__supplier-fieldset">
+          <legend>Fournisseurs secondaires</legend>
+          <div class="ingredient-editor__supplier-choices">
+            <label v-for="supplier in supplierChoices" :key="supplier.uuid">
+              <input
+                v-model="form.secondarySupplierUuids"
+                type="checkbox"
+                :value="supplier.uuid"
+                :disabled="supplier.uuid === form.mainSupplierUuid"
+              />
+              <span>{{ supplier.name }}</span>
+            </label>
+          </div>
+        </fieldset>
+      </div>
     </section>
 
     <p v-if="formError || error" class="ingredient-editor__error">{{ formError || error }}</p>
@@ -401,7 +440,6 @@ const save = (): void => {
 .ingredient-editor__header h2 { font-size: clamp(1.8rem, 4vw, 2.8rem); letter-spacing: -0.03em; }
 .ingredient-editor__header > p { color: var(--color-text-secondary); line-height: 1.55; }
 .ingredient-editor__section { display: grid; gap: 18px; padding: clamp(18px, 2.8vw, 28px); border: 1px solid var(--color-border); border-radius: 20px; background: var(--color-surface); box-shadow: var(--shadow-sm); }
-.ingredient-editor__section--deferred { grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-style: dashed; background: color-mix(in srgb, var(--color-secondary) 32%, var(--color-surface)); }
 .ingredient-editor__section-title { display: flex; align-items: flex-start; gap: 13px; }
 .ingredient-editor__section-title > span { min-width: 34px; height: 28px; display: grid; place-items: center; padding-inline: 5px; border-radius: 9px; background: var(--color-secondary); color: var(--color-text-secondary); font-size: 0.68rem; font-weight: 850; text-transform: uppercase; }
 .ingredient-editor__section-title h3, .ingredient-editor__section-title p { margin: 0; }
@@ -438,11 +476,16 @@ const save = (): void => {
 .ingredient-editor__row > button { width: 38px; height: 38px; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-surface); color: var(--color-danger); cursor: pointer; font: inherit; font-weight: 850; }
 .ingredient-editor__add { justify-self: start; min-height: 40px; padding: 8px 12px; border: 1px dashed var(--color-border-hover); border-radius: 11px; background: transparent; color: var(--color-text-secondary); cursor: pointer; font: inherit; font-weight: 700; }
 .ingredient-editor__add:hover { background: var(--color-secondary); color: var(--color-text-primary); }
-.ingredient-editor__coming-soon { padding: 8px 11px; border-radius: 999px; background: var(--color-surface); color: var(--color-text-tertiary); font-size: 0.76rem; font-weight: 800; }
+.ingredient-editor__supplier-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.ingredient-editor__supplier-fieldset legend { margin-bottom: 6px; color: var(--color-text-secondary); font-size: 0.84rem; font-weight: 700; }
+.ingredient-editor__supplier-choices { display: grid; gap: 7px; max-height: 180px; overflow: auto; padding: 10px; border: 1px solid var(--color-border); border-radius: 11px; background: var(--color-background); }
+.ingredient-editor__supplier-choices label { display: flex; grid-template-columns: auto 1fr; align-items: center; gap: 9px; min-height: 34px; }
+.ingredient-editor__supplier-choices input { width: 18px; min-height: 18px; padding: 0; }
+.ingredient-editor__supplier-choices label:has(input:disabled) { opacity: 0.5; }
 .ingredient-editor__actions { position: sticky; bottom: 8px; z-index: 3; display: flex; justify-content: flex-end; gap: 9px; padding: 10px; border: 1px solid rgba(255,255,255,.7); border-radius: 16px; background: rgba(249,249,250,.9); box-shadow: 0 14px 40px rgba(15,23,42,.14); backdrop-filter: blur(16px); }
 .ingredient-editor__error { margin: 0; padding: 12px 14px; border-radius: 11px; background: color-mix(in srgb, var(--color-danger) 9%, var(--color-surface)); color: var(--color-danger); font-weight: 700; }
 @media (max-width: 820px) { .ingredient-editor__header, .ingredient-editor__columns { grid-template-columns: 1fr; } .ingredient-editor__fields--three { grid-template-columns: repeat(2,minmax(0,1fr)); } .ingredient-editor__span-three { grid-column: span 2; } .ingredient-editor__months { grid-template-columns: repeat(4,minmax(0,1fr)); } }
-@media (max-width: 560px) { .ingredient-editor__fields--two, .ingredient-editor__fields--three { grid-template-columns: 1fr; } .ingredient-editor__span-two, .ingredient-editor__span-three { grid-column: auto; } .ingredient-editor__months { grid-template-columns: repeat(3,minmax(0,1fr)); } .ingredient-editor__row--conversion, .ingredient-editor__row--package { grid-template-columns: 1fr 1fr; } .ingredient-editor__row > button { grid-column: 2; justify-self: end; } .ingredient-editor__section--deferred { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .ingredient-editor__fields--two, .ingredient-editor__fields--three { grid-template-columns: 1fr; } .ingredient-editor__span-two, .ingredient-editor__span-three { grid-column: auto; } .ingredient-editor__months { grid-template-columns: repeat(3,minmax(0,1fr)); } .ingredient-editor__row--conversion, .ingredient-editor__row--package { grid-template-columns: 1fr 1fr; } .ingredient-editor__row > button { grid-column: 2; justify-self: end; } }
 
 /* Editing workspace */
 .ingredient-editor { width: min(1320px, 100%); gap: 20px; }

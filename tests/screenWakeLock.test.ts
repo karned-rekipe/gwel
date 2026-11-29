@@ -13,16 +13,20 @@ test('exposes screen wake lock only in a secure context with the browser API', (
   assert.equal(isScreenWakeLockSupported(true, null), false)
 })
 
-test('places the wake lock pictogram in the preparation title bar', async () => {
-  const [shell, layer, detail] = await Promise.all([
+test('shares the wake lock control between preparation and shopping', async () => {
+  const [shell, control, layer, shopping, detail] = await Promise.all([
     readFile(new URL('../src/components/resources/ResourceLayerShell.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/molecules/ScreenWakeLockButton.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/planning/MealPreparationLayer.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/views/ShoppingView.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/planning/MealPreparationDetail.vue', import.meta.url), 'utf8'),
   ])
 
   assert.match(shell, /<slot name="header-actions"/)
   assert.match(layer, /<template #header-actions>/)
-  assert.match(layer, /class="meal-preparation-layer__wake-lock"/)
-  assert.match(layer, /aria-label="wakeLockLabel"/)
+  assert.match(layer, /<ScreenWakeLockButton/)
+  assert.match(shopping, /<ScreenWakeLockButton/)
+  assert.match(control, /useScreenWakeLock\(props\.autoEnable\)/)
+  assert.match(control, /:aria-label="accessibleLabel"/)
   assert.doesNotMatch(detail, /meal-preparation__wake-lock/)
 })

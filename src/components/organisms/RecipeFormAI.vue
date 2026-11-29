@@ -7,10 +7,10 @@ import { useRecipeAIProgress } from '@/composables/useRecipeAIProgress'
 import { useCreateRecipeWithAI } from '@/composables/useRecipeQueries'
 import { aiRecipeService } from '@/services/aiRecipeService'
 import type { AICreateResponse, RecipeAIInput, RecipeCreationSourceKind } from '@/types/recipe'
+import { prepareRecipeDocument } from '@/utils/recipeDocument'
 
 const router = useRouter()
 type SourceMode = RecipeCreationSourceKind
-const allowedDocumentTypes = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 
 const rawText = ref('')
 const sourceMode = ref<SourceMode>('text')
@@ -24,6 +24,7 @@ const documentBase64 = ref('')
 const documentMediaType = ref('')
 const selectedFileName = ref('')
 const fileError = ref('')
+const isPreparingDocument = ref(false)
 const duplicateCandidate = ref<AICreateResponse | null>(null)
 const noActionMessage = ref('')
 const activeTrackingId = ref('')
@@ -92,7 +93,7 @@ const setSourceMode = (mode: SourceMode): void => {
   sourceMode.value = mode
 }
 
-const handleFileChange = (event: Event): void => {
+const handleFileChange = async (event: Event): Promise<void> => {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   documentBase64.value = ''
@@ -102,25 +103,19 @@ const handleFileChange = (event: Event): void => {
   duplicateCandidate.value = null
   noActionMessage.value = ''
   if (!file) return
-  if (!allowedDocumentTypes.has(file.type)) {
-    fileError.value = 'Utilise un PDF ou une image JPEG, PNG, WebP ou GIF.'
-    return
-  }
-  if (file.size > 10 * 1024 * 1024) {
-    fileError.value = 'Le document ne doit pas dépasser 10 Mo.'
-    return
-  }
-  const reader = new FileReader()
-  reader.onerror = () => {
-    fileError.value = 'Lecture du document impossible.'
-  }
-  reader.onload = () => {
-    const result = String(reader.result || '')
-    documentBase64.value = result.includes(',') ? result.slice(result.indexOf(',') + 1) : result
-    documentMediaType.value = file.type
+  selectedFileName.value = file.name
+  isPreparingDocument.value = true
+  try {
+    const prepared = await prepareRecipeDocument(file)
+    if (input.files?.[0] !== file) return
+    documentBase64.value = prepared.base64
+    documentMediaType.value = prepared.mediaType
     selectedFileName.value = file.name
+  } catch (err) {
+    fileError.value = err instanceof Error ? err.message : 'Préparation du document impossible.'
+  } finally {
+    isPreparingDocument.value = false
   }
-  reader.readAsDataURL(file)
 }
 
 const handleCancel = (): void => {
@@ -260,12 +255,13 @@ onBeforeUnmount(() => {
           id="recipe-document"
           class="recipe-form-ai__file"
           type="file"
-          accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,image/gif"
-          :disabled="isPending"
+          accept="application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png,image/webp,.webp,image/gif,.gif,image/heic,.heic,image/heif,.heif,image/avif,.avif,image/bmp,.bmp,image/tiff,.tif,.tiff"
+          :disabled="isPending || isPreparingDocument"
           @change="handleFileChange"
         />
-        <p v-if="selectedFileName" class="recipe-form-ai__hint">{{ selectedFileName }}</p>
-        <p v-else class="recipe-form-ai__hint">PDF, JPEG, PNG, WebP ou GIF · 10 Mo maximum.</p>
+        <p v-if="isPreparingDocument" class="recipe-form-ai__hint">Préparation de la photo…</p>
+        <p v-else-if="selectedFileName" class="recipe-form-ai__hint">{{ selectedFileName }}</p>
+        <p v-else class="recipe-form-ai__hint">PDF ou image classique, dont HEIC/HEIF · 10 Mo maximum.</p>
         <p v-if="fileError" class="recipe-form-ai__hint recipe-form-ai__hint--error">{{ fileError }}</p>
       </div>
 

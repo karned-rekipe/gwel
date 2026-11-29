@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import ScreenWakeLockButton from '@/components/molecules/ScreenWakeLockButton.vue'
 import { ingredientService } from '@/services/ingredientService'
 import { mealPlannerService } from '@/services/mealPlannerService'
 import { shoppingService } from '@/services/shoppingService'
 import type { MealItem, MealPlanRead, MealSlot } from '@/types/mealPlan'
 import type { ShoppingItem, ShoppingItemPatch, ShoppingList, ShoppingSourceLine, Supplier } from '@/types/shopping'
+import { isoDateFromDate } from '@/utils/localDate'
+import { formatFrenchDecimal } from '@/utils/numberFormat'
 
 type EditMode = 'view' | 'quantities' | 'suppliers'
 type GroupingMode = 'supplier' | 'rayon'
@@ -20,11 +23,6 @@ interface ShoppingDisplayGroup {
   key: string
   label: string
   subGroups: ShoppingSubGroup[]
-}
-
-interface IngredientSupplierState {
-  mainSupplierUuid: string | null
-  secondarySupplierUuids: string[]
 }
 
 interface SourceContext {
@@ -62,7 +60,6 @@ const quantityDrafts = ref<Record<string, string>>({})
 const savingQuantities = ref(false)
 const selectedSupplierItemUuids = ref<string[]>([])
 const savingSuppliers = ref(false)
-const ingredientSuppliersByUuid = ref<Record<string, IngredientSupplierState>>({})
 const mealPlansByUuid = ref<Record<string, MealPlanRead>>({})
 const selectedSourceItem = ref<ShoppingItem | null>(null)
 const loadingSourceDetails = ref(false)
@@ -75,20 +72,11 @@ const supplierEditForm = reactive({
   role: 'primary' as SupplierEditRole,
 })
 
-const formatDate = (value: Date): string => {
-  const year = value.getFullYear()
-  const month = String(value.getMonth() + 1).padStart(2, '0')
-  const day = String(value.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
 const defaultCreateListPeriod = (): { dateStart: string; dateEnd: string } => {
-  const start = new Date()
-  const end = new Date(start)
-  end.setDate(start.getDate() + 6)
+  const today = isoDateFromDate(new Date())
   return {
-    dateStart: formatDate(start),
-    dateEnd: formatDate(end),
+    dateStart: today,
+    dateEnd: today,
   }
 }
 
@@ -97,15 +85,6 @@ const createListForm = reactive({
   dateStart: initialCreateListPeriod.dateStart,
   dateEnd: initialCreateListPeriod.dateEnd,
   name: '',
-})
-
-const manualForm = reactive({
-  name: '',
-  quantity: '',
-  unit: '',
-  rayon: '',
-  mainSupplierUuid: '',
-  secondarySupplierUuids: [] as string[],
 })
 
 const checkedCount = computed(() => current.value?.items.filter((item) => item.checked).length ?? 0)
@@ -125,6 +104,16 @@ const mobileListOptions = computed(() => displayedLists.value)
 const quantityEditMode = computed(() => editMode.value === 'quantities')
 const supplierEditMode = computed(() => editMode.value === 'suppliers')
 const isEditMode = computed(() => editMode.value !== 'view')
+const currentStatusLabel = computed(() => {
+  const labels: Record<string, string> = {
+    draft: 'Brouillon',
+    to_check: 'À vérifier',
+    validated: 'Prête',
+    in_progress: 'En cours',
+    done: 'Terminée',
+  }
+  return labels[current.value?.status ?? ''] ?? current.value?.status ?? ''
+})
 
 const supplierByUuid = computed(() => {
   const entries = suppliers.value.map((supplier) => [supplier.uuid, supplier] as const)
@@ -132,7 +121,7 @@ const supplierByUuid = computed(() => {
 })
 
 const supplierName = (uuid: string | null | undefined): string => {
-  if (!uuid) return 'Sans fournisseur'
+  if (!uuid) return 'Fournisseur non défini'
   return supplierByUuid.value.get(uuid)?.name ?? 'Fournisseur inconnu'
 }
 
@@ -155,72 +144,9 @@ const clearActionMessages = (): void => {
   actionSuccess.value = null
 }
 
-const itemIngredientSupplierState = (item: ShoppingItem): IngredientSupplierState => {
-  if (item.ingredient_uuid) {
-    const state = ingredientSuppliersByUuid.value[item.ingredient_uuid]
-    if (state) return state
-  }
-  return {
-    mainSupplierUuid: item.supplier_uuid ?? null,
-    secondarySupplierUuids: [],
-  }
-}
-
-const itemMainSupplierName = (item: ShoppingItem): string => {
-  const state = itemIngredientSupplierState(item)
-  return supplierName(state.mainSupplierUuid ?? item.supplier_uuid)
-}
-
-const itemSecondarySupplierNames = (item: ShoppingItem): string => {
-  const names = itemIngredientSupplierState(item)
-    .secondarySupplierUuids
-    .map((uuid) => supplierName(uuid))
-    .filter((name) => name !== 'Sans fournisseur')
-  return names.length ? names.join(', ') : 'Aucun secondaire'
-}
-
-const rememberIngredientSuppliers = (
-  ingredientUuid: string,
-  mainSupplierUuid: string | null | undefined,
-  secondarySupplierUuids: string[] | undefined,
-): void => {
-  ingredientSuppliersByUuid.value = {
-    ...ingredientSuppliersByUuid.value,
-    [ingredientUuid]: {
-      mainSupplierUuid: mainSupplierUuid ?? null,
-      secondarySupplierUuids: secondarySupplierUuids ?? [],
-    },
-  }
-}
-
-const loadIngredientSuppliersForItems = async (items: ShoppingItem[], force = false): Promise<void> => {
-  const ingredientUuids = Array.from(
-    new Set(items.map((item) => item.ingredient_uuid).filter((uuid): uuid is string => Boolean(uuid))),
-  ).filter((uuid) => force || !ingredientSuppliersByUuid.value[uuid])
-
-  if (!ingredientUuids.length) return
-
-  const ingredients = await Promise.all(ingredientUuids.map((uuid) => ingredientService.getByUuid(uuid)))
-  const nextStates = { ...ingredientSuppliersByUuid.value }
-  for (const ingredient of ingredients) {
-    nextStates[ingredient.uuid] = {
-      mainSupplierUuid: ingredient.main_supplier_uuid ?? null,
-      secondarySupplierUuids: ingredient.secondary_supplier_uuids ?? [],
-    }
-  }
-  ingredientSuppliersByUuid.value = nextStates
-}
-
-const secondarySuppliers = computed(() =>
-  suppliers.value.filter((supplier) => supplier.uuid !== manualForm.mainSupplierUuid),
-)
-
 const formatQuantity = (item: ShoppingItem): string => {
   if (item.quantity === null || item.quantity === undefined) return ''
-  const value = item.quantity.toLocaleString('fr-FR', {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  })
+  const value = formatFrenchDecimal(item.quantity)
   return `${value}${item.unit ? ` ${item.unit}` : ''}`
 }
 
@@ -395,17 +321,17 @@ const formatListPeriod = (list: ShoppingList): string => {
   return 'Liste libre'
 }
 
-const formatDecimal = (value: number | null | undefined, maximumFractionDigits = 1): string => {
-  if (value === null || value === undefined) return '—'
-  return value.toLocaleString('fr-FR', {
-    minimumFractionDigits: 1,
-    maximumFractionDigits,
-  })
-}
-
 const formatAmount = (value: number | null | undefined, unit: string | null | undefined): string => {
   if (value === null || value === undefined) return '—'
-  return `${formatDecimal(value, 1)}${unit ? ` ${unit}` : ''}`
+  return `${formatFrenchDecimal(value, 1)}${unit ? ` ${unit}` : ''}`
+}
+
+const warningLabel = (code: string, details: string | null | undefined): string => {
+  if (code === 'unit_mismatch') {
+    return `Conversion à vérifier${details ? ` · ${details.split(' vs ').join(' / ')}` : ''}`
+  }
+  if (code === 'empty_projection') return 'Aucun ingrédient trouvé pour cette période'
+  return `${code}${details ? ` · ${details}` : ''}`
 }
 
 const formatSourceDate = (value: string | null | undefined): string => {
@@ -731,16 +657,11 @@ const toggleSupplierItem = (uuid: string, selected: boolean): void => {
     : selectedSupplierItemUuids.value.filter((candidate) => candidate !== uuid)
 }
 
-const startSupplierEditMode = async (): Promise<void> => {
+const startSupplierEditMode = (): void => {
   quantityDrafts.value = {}
   resetSupplierEditMode()
   editMode.value = 'suppliers'
   clearActionMessages()
-  try {
-    await loadIngredientSuppliersForItems(current.value?.items ?? [], true)
-  } catch (err) {
-    actionError.value = err instanceof Error ? err.message : 'Chargement des fournisseurs impossible.'
-  }
 }
 
 const cancelSupplierEditMode = (): void => {
@@ -772,8 +693,6 @@ const saveSupplierAssignments = async (): Promise<void> => {
   savingSuppliers.value = true
 
   try {
-    await loadIngredientSuppliersForItems(selectedItems)
-
     for (const item of selectedItems) {
       const ingredientUuid = item.ingredient_uuid
       if (!ingredientUuid) continue
@@ -788,7 +707,6 @@ const saveSupplierAssignments = async (): Promise<void> => {
           main_supplier_uuid: supplierEditForm.supplierUuid,
           secondary_supplier_uuids: nextSecondarySupplierUuids,
         })
-        rememberIngredientSuppliers(ingredientUuid, supplierEditForm.supplierUuid, nextSecondarySupplierUuids)
 
         const latestItem = current.value?.items.find((candidate) => candidate.uuid === item.uuid) ?? item
         const updated = await patchItem(latestItem, { supplier_uuid: supplierEditForm.supplierUuid })
@@ -805,7 +723,6 @@ const saveSupplierAssignments = async (): Promise<void> => {
         await ingredientService.update(ingredientUuid, {
           secondary_supplier_uuids: nextSecondarySupplierUuids,
         })
-        rememberIngredientSuppliers(ingredientUuid, ingredient.main_supplier_uuid ?? null, nextSecondarySupplierUuids)
       }
     }
 
@@ -815,58 +732,6 @@ const saveSupplierAssignments = async (): Promise<void> => {
     actionError.value = err instanceof Error ? err.message : 'Modification fournisseur impossible.'
   } finally {
     savingSuppliers.value = false
-  }
-}
-
-const resetManualForm = (): void => {
-  manualForm.name = ''
-  manualForm.quantity = ''
-  manualForm.unit = ''
-  manualForm.rayon = ''
-  manualForm.mainSupplierUuid = ''
-  manualForm.secondarySupplierUuids = []
-}
-
-const addManualItem = async (): Promise<void> => {
-  if (!current.value || !manualForm.name.trim()) return
-  clearActionMessages()
-  const quantity = manualForm.quantity ? Number(manualForm.quantity) : null
-  const secondarySupplierUuids = manualForm.secondarySupplierUuids.filter(
-    (uuid) => uuid && uuid !== manualForm.mainSupplierUuid,
-  )
-
-  const listUuid = current.value.uuid
-  try {
-    const ingredient = await ingredientService.create({
-      name: manualForm.name.trim(),
-      quantity,
-      unit: manualForm.unit.trim() || null,
-      rayon_uuid: null,
-      group_uuid: null,
-      green_score: null,
-      season_months: {},
-      main_supplier_uuid: manualForm.mainSupplierUuid || null,
-      secondary_supplier_uuids: secondarySupplierUuids,
-    })
-    const itemPayload = {
-      ingredient_uuid: ingredient.uuid,
-      name: ingredient.name,
-      quantity,
-      unit: manualForm.unit.trim() || null,
-      rayon: manualForm.rayon.trim() || null,
-      supplier_uuid: manualForm.mainSupplierUuid || null,
-    }
-    let result: { payload: ShoppingList; etag: string }
-    try {
-      result = await shoppingService.addItem(listUuid, currentEtag.value, itemPayload)
-    } catch (err) {
-      const refreshed = await reloadCurrentList(listUuid)
-      result = await shoppingService.addItem(refreshed.payload.uuid, refreshed.etag, itemPayload)
-    }
-    resetManualForm()
-    setCurrent(result.payload, result.etag)
-  } catch (err) {
-    actionError.value = err instanceof Error ? err.message : 'Ajout impossible.'
   }
 }
 
@@ -892,13 +757,18 @@ onMounted(async () => {
 <template>
   <main class="shopping-page">
     <header class="shopping-page__header">
-      <div>
-        <p class="shopping-page__eyebrow">Courses</p>
-        <h1>Liste magasin</h1>
+      <div class="shopping-page__intro">
+        <div class="shopping-page__title-row">
+          <h1>Listes des courses</h1>
+          <ScreenWakeLockButton show-label />
+        </div>
       </div>
-      <div v-if="current" class="shopping-page__summary">
-        <strong>{{ checkedCount }}/{{ totalCount }}</strong>
-        <span>{{ current.status }}</span>
+      <div v-if="current" class="shopping-page__summary" aria-live="polite">
+        <span class="shopping-page__summary-icon" aria-hidden="true">✓</span>
+        <div>
+          <strong>{{ checkedCount }}<small>/{{ totalCount }}</small></strong>
+          <span>{{ currentStatusLabel }} · articles cochés</span>
+        </div>
       </div>
     </header>
 
@@ -975,38 +845,12 @@ onMounted(async () => {
           </div>
         </section>
 
-        <form v-if="current" class="shopping-panel shopping-add" @submit.prevent="addManualItem">
-          <h2>Ajout ingrédient</h2>
-          <input v-model="manualForm.name" type="text" placeholder="Ingrédient" required />
-          <div class="shopping-page__split">
-            <input v-model="manualForm.quantity" type="number" min="0" step="0.01" placeholder="Qté" />
-            <input v-model="manualForm.unit" type="text" placeholder="Unité" />
-          </div>
-          <input v-model="manualForm.rayon" type="text" placeholder="Rayon courses" />
-          <label>
-            Fournisseur principal
-            <select v-model="manualForm.mainSupplierUuid">
-              <option value="">Sans fournisseur</option>
-              <option v-for="supplier in suppliers" :key="supplier.uuid" :value="supplier.uuid">
-                {{ supplier.name }}
-              </option>
-            </select>
-          </label>
-          <label>
-            Fournisseurs secondaires
-            <select v-model="manualForm.secondarySupplierUuids" multiple>
-              <option v-for="supplier in secondarySuppliers" :key="supplier.uuid" :value="supplier.uuid">
-                {{ supplier.name }}
-              </option>
-            </select>
-          </label>
-          <button type="submit">Ajouter</button>
-        </form>
       </aside>
 
       <section v-if="current" class="shopping-page__list" aria-label="Items de courses">
         <header class="shopping-page__list-header">
           <div>
+            <p class="shopping-page__section-kicker">Liste active</p>
             <h2>{{ current.name }}</h2>
             <p v-if="current.period_start && current.period_end">
               {{ formatListPeriod(current) }}
@@ -1088,7 +932,8 @@ onMounted(async () => {
 
         <ul v-if="current.warnings.length" class="shopping-page__warnings">
           <li v-for="warning in current.warnings" :key="`${warning.code}-${warning.ingredient_uuid ?? 'global'}`">
-            {{ warning.code }}<span v-if="warning.details"> · {{ warning.details }}</span>
+            <span aria-hidden="true">!</span>
+            {{ warningLabel(String(warning.code), warning.details) }}
           </li>
         </ul>
 
@@ -1142,10 +987,6 @@ onMounted(async () => {
                 <span v-if="quantityEditMode" class="shopping-line__unit">{{ item.unit || '—' }}</span>
                 <span v-else class="shopping-line__quantity">{{ formatQuantity(item) || '—' }}</span>
                 <span class="shopping-line__name">{{ item.name }}</span>
-                <span v-if="supplierEditMode" class="shopping-line__supplier">
-                  <strong>{{ itemMainSupplierName(item) }}</strong>
-                  <small>{{ itemSecondarySupplierNames(item) }}</small>
-                </span>
                 <span
                   v-if="!quantityEditMode && !supplierEditMode"
                   class="shopping-line__details-wrap"
@@ -1257,7 +1098,7 @@ onMounted(async () => {
             <span role="cell">{{ entry.headcount ?? '—' }}</span>
             <span role="cell" class="shopping-source-table__source">{{ entry.sourceLabel }}</span>
             <span role="cell">{{ formatAmount(entry.baseQuantity, entry.line.unit) }}</span>
-            <span role="cell">x{{ formatDecimal(entry.line.scale_factor, 2) }}</span>
+            <span role="cell">x{{ formatFrenchDecimal(entry.line.scale_factor, 2) }}</span>
             <strong role="cell">{{ formatAmount(entry.line.scaled_quantity, entry.line.unit) }}</strong>
           </div>
           <div class="shopping-source-table__row shopping-source-table__row--total" role="row">
@@ -1288,12 +1129,6 @@ onMounted(async () => {
 .shopping-page__header {
   justify-content: space-between;
   margin-bottom: 16px;
-}
-
-.shopping-page__eyebrow {
-  margin: 0 0 4px;
-  color: var(--color-text-tertiary);
-  font-size: 0.86rem;
 }
 
 .shopping-page h1,
@@ -1689,34 +1524,11 @@ onMounted(async () => {
   font-variant-numeric: tabular-nums;
 }
 
-.shopping-line__unit,
-.shopping-line__supplier {
+.shopping-line__unit {
   overflow: hidden;
   color: var(--color-text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.shopping-line__supplier {
-  display: grid;
-  gap: 1px;
-}
-
-.shopping-line__supplier strong,
-.shopping-line__supplier small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.shopping-line__supplier strong {
-  color: var(--color-text-primary);
-  font-size: 0.82rem;
-}
-
-.shopping-line__supplier small {
-  color: var(--color-text-tertiary);
-  font-size: 0.72rem;
 }
 
 .shopping-line__details-wrap {
@@ -1747,7 +1559,7 @@ onMounted(async () => {
 }
 
 .shopping-line--supplier-editing {
-  grid-template-columns: 28px minmax(78px, 112px) minmax(0, 1fr) minmax(130px, 0.42fr);
+  grid-template-columns: 28px minmax(78px, 112px) minmax(0, 1fr);
   min-height: 32px;
 }
 
@@ -1922,11 +1734,6 @@ onMounted(async () => {
     grid-template-columns: 24px minmax(70px, 96px) minmax(0, 1fr);
   }
 
-  .shopping-line--supplier-editing .shopping-line__supplier {
-    grid-column: 2 / -1;
-    padding-left: 0;
-  }
-
   .shopping-page__list-actions {
     justify-content: flex-start;
   }
@@ -1947,5 +1754,509 @@ onMounted(async () => {
   .shopping-source-table__row {
     min-width: 760px;
   }
+}
+
+/* Fiche courses — mêmes codes chaleureux et éditoriaux que les fiches recettes. */
+.shopping-page {
+  --shopping-accent: #93603d;
+  --shopping-accent-dark: #70472d;
+  --shopping-accent-soft: #f4e9dc;
+  width: 100%;
+  max-width: none;
+  min-height: calc(100vh - 61px);
+  margin: 0;
+  padding: clamp(26px, 4vw, 54px) clamp(18px, 4vw, 56px) 72px;
+  background:
+    radial-gradient(circle at 82% 2%, rgba(255, 255, 255, 0.92), transparent 29%),
+    #fbf8f1;
+}
+
+.shopping-page__header,
+.shopping-page__workbench,
+.shopping-page > .shopping-page__error,
+.shopping-page > .shopping-page__success {
+  width: min(1240px, 100%);
+  margin-inline: auto;
+}
+
+.shopping-page__header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 28px;
+  align-items: end;
+  margin-bottom: 28px;
+}
+
+.shopping-page__intro { min-width: 0; }
+
+.shopping-page__title-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.shopping-page__section-kicker {
+  margin: 0 0 7px;
+  color: var(--shopping-accent);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.shopping-page h1 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: clamp(2.6rem, 5vw, 4.6rem);
+  font-weight: 760;
+  letter-spacing: -0.055em;
+  line-height: 0.94;
+}
+
+.shopping-page__title-row :deep(.screen-wake-lock) {
+  min-height: 40px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, #fff 88%, transparent);
+  color: var(--shopping-accent-dark);
+}
+
+.shopping-page__summary {
+  min-width: 210px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--shopping-accent) 22%, var(--color-border));
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--shopping-accent-soft) 56%, #fff);
+  box-shadow: 0 14px 34px color-mix(in srgb, var(--shopping-accent) 9%, transparent);
+}
+
+.shopping-page__summary-icon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--shopping-accent);
+  color: #fff;
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.shopping-page__summary > div { display: grid; gap: 1px; }
+
+.shopping-page__summary strong {
+  color: var(--color-text-primary);
+  font-size: 1.45rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.shopping-page__summary strong small {
+  color: var(--color-text-tertiary);
+  font-size: 0.82rem;
+}
+
+.shopping-page__summary span:not(.shopping-page__summary-icon) {
+  color: var(--color-text-secondary);
+  font-size: 0.76rem;
+}
+
+.shopping-page__error,
+.shopping-page__success {
+  padding: 11px 14px;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 6%, #fff);
+}
+
+.shopping-page__workbench {
+  grid-template-columns: minmax(248px, 0.29fr) minmax(0, 1fr);
+  gap: 20px;
+}
+
+.shopping-panel,
+.shopping-page__list,
+.shopping-page__empty--panel {
+  padding: 18px;
+  border-color: color-mix(in srgb, var(--shopping-accent) 18%, var(--color-border));
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--shopping-accent-soft) 7%, var(--color-surface));
+  box-shadow: 0 18px 45px rgba(78, 50, 31, 0.06);
+}
+
+.shopping-page__list {
+  gap: 0;
+  padding: 0 22px 22px;
+  overflow: clip;
+}
+
+.shopping-panel__header { align-items: center; }
+
+.shopping-panel__header h2,
+.shopping-page__list-header h2 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 1.12rem;
+  letter-spacing: -0.02em;
+}
+
+.shopping-page__list-header {
+  gap: 18px;
+  margin: 0 -22px;
+  padding: 20px 22px 18px;
+  border-bottom: 1px solid color-mix(in srgb, var(--shopping-accent) 15%, var(--color-border));
+  background: color-mix(in srgb, var(--shopping-accent-soft) 28%, #fff);
+}
+
+.shopping-page__list-header p:not(.shopping-page__section-kicker) {
+  margin: 5px 0 0;
+  color: var(--color-text-secondary);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 0.92rem;
+  font-style: italic;
+}
+
+.shopping-page button,
+.shopping-page input,
+.shopping-page select {
+  min-height: 42px;
+  border-radius: 11px;
+}
+
+.shopping-page button {
+  border-color: var(--shopping-accent);
+  background: var(--shopping-accent);
+  font-size: 0.84rem;
+  font-weight: 700;
+  transition: transform var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.shopping-page button:hover:not(:disabled) {
+  border-color: var(--shopping-accent-dark);
+  background: var(--shopping-accent-dark);
+  transform: translateY(-1px);
+}
+
+.shopping-page .shopping-page__secondary,
+.shopping-page .shopping-picker__more {
+  border-color: color-mix(in srgb, var(--shopping-accent) 24%, var(--color-border));
+  background: #fff;
+  color: var(--shopping-accent-dark);
+}
+
+.shopping-page .shopping-page__secondary:hover:not(:disabled),
+.shopping-page .shopping-picker__more:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--shopping-accent) 48%, var(--color-border));
+  background: var(--shopping-accent-soft) !important;
+  color: var(--shopping-accent-dark) !important;
+}
+
+.shopping-page .shopping-picker__item {
+  gap: 5px;
+  min-height: 64px;
+  padding: 11px 12px;
+  border-color: transparent;
+  border-radius: 14px;
+  background: transparent;
+}
+
+.shopping-page .shopping-picker__item:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--shopping-accent) 22%, var(--color-border));
+  background: color-mix(in srgb, var(--shopping-accent-soft) 48%, #fff);
+  transform: none;
+}
+
+.shopping-page .shopping-picker__item--active {
+  border-color: color-mix(in srgb, var(--shopping-accent) 44%, var(--color-border));
+  background: var(--shopping-accent-soft);
+  box-shadow: inset 3px 0 0 var(--shopping-accent);
+}
+
+.shopping-picker__item span {
+  color: var(--color-text-secondary);
+  font-size: 0.74rem;
+}
+
+.shopping-segmented {
+  border-color: color-mix(in srgb, var(--shopping-accent) 22%, var(--color-border));
+  border-radius: 11px;
+  background: #fff;
+}
+
+.shopping-page .shopping-segmented button {
+  min-height: 38px;
+  padding-inline: 12px;
+  color: var(--shopping-accent-dark);
+}
+
+.shopping-page .shopping-segmented button:hover:not(:disabled) {
+  background: var(--shopping-accent-soft);
+  transform: none;
+}
+
+.shopping-page .shopping-segmented .shopping-segmented__button--active {
+  background: var(--shopping-accent);
+  color: #fff;
+}
+
+.shopping-page__warning {
+  padding: 7px 10px;
+  border-radius: var(--radius-full);
+  background: #fff2e8;
+  color: #9a4f1d;
+}
+
+.shopping-page__warnings {
+  gap: 8px;
+  margin: 16px 0 2px;
+}
+
+.shopping-page__warnings li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #f2cfb7;
+  border-radius: 12px;
+  background: #fff8f2;
+  color: #87451c;
+  font-size: 0.84rem;
+}
+
+.shopping-page__warnings li > span {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #b85c24;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 850;
+}
+
+.shopping-group {
+  gap: 10px;
+  padding-top: 22px;
+  border-top: 0;
+}
+
+.shopping-group > h3 {
+  margin: 0;
+  color: var(--shopping-accent-dark);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.12rem;
+  font-style: italic;
+  font-weight: 600;
+}
+
+.shopping-rayon {
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--shopping-accent) 13%, var(--color-border));
+  border-radius: 15px;
+  background: #fff;
+}
+
+.shopping-rayon > h4 {
+  margin: 0;
+  padding: 9px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--shopping-accent) 12%, var(--color-border));
+  background: color-mix(in srgb, var(--shopping-accent-soft) 38%, #fff);
+  color: var(--color-text-tertiary);
+  font-size: 0.68rem;
+  font-weight: 850;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.shopping-line {
+  min-height: 54px;
+  padding: 7px 12px;
+  border-bottom-color: color-mix(in srgb, var(--shopping-accent) 10%, var(--color-border));
+}
+
+.shopping-line--source-view:hover {
+  background: color-mix(in srgb, var(--shopping-accent-soft) 34%, #fff);
+}
+
+.shopping-line--source-view:focus-visible {
+  outline-color: var(--shopping-accent);
+  outline-offset: -2px;
+}
+
+.shopping-line > input[type='checkbox'] {
+  width: 21px;
+  min-height: 21px;
+  accent-color: var(--shopping-accent);
+}
+
+.shopping-line__quantity {
+  color: var(--shopping-accent-dark);
+  font-size: 0.85rem;
+  font-weight: 750;
+}
+
+.shopping-line__name {
+  font-size: 0.94rem;
+  font-weight: 570;
+}
+
+.shopping-line--checked .shopping-line__name {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.shopping-page .shopping-line__details {
+  width: 28px;
+  min-height: 28px;
+  border-color: color-mix(in srgb, var(--shopping-accent) 22%, var(--color-border));
+  color: var(--shopping-accent-dark);
+}
+
+.shopping-modal {
+  background: rgba(48, 34, 24, 0.38);
+  backdrop-filter: blur(5px);
+}
+
+.shopping-modal__panel {
+  padding: 22px;
+  border-color: color-mix(in srgb, var(--shopping-accent) 20%, var(--color-border));
+  border-radius: 22px;
+  box-shadow: 0 28px 75px rgba(48, 34, 24, 0.22);
+}
+
+.shopping-modal__eyebrow { color: var(--shopping-accent) !important; }
+.shopping-source-table { border-radius: 14px; }
+
+@media (max-width: 960px) {
+  .shopping-page {
+    min-height: calc(100vh - 61px);
+    padding: 22px 14px 48px;
+  }
+
+  .shopping-page__header {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    margin-bottom: 18px;
+  }
+
+  .shopping-page__title-row {
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+
+  .shopping-page h1 { font-size: clamp(2.4rem, 13vw, 3.65rem); }
+
+  .shopping-page__title-row :deep(.screen-wake-lock) {
+    min-width: 40px;
+    padding: 0;
+  }
+
+  .shopping-page__title-row :deep(.screen-wake-lock span) { display: none; }
+  .shopping-page__summary {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .shopping-page__workbench {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .shopping-mobile-picker {
+    padding: 14px;
+    border-radius: 17px;
+  }
+
+  .shopping-mobile-picker__header { grid-template-columns: 1fr; }
+  .shopping-mobile-picker__header .shopping-picker__new { width: 100%; }
+
+  .shopping-page__list {
+    padding: 0 12px 16px;
+    border-radius: 18px;
+  }
+
+  .shopping-page__list-header {
+    position: static;
+    gap: 14px;
+    margin: 0 -12px;
+    padding: 15px 12px;
+    background: color-mix(in srgb, var(--shopping-accent-soft) 46%, #fff);
+  }
+
+  .shopping-page__list-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 7px;
+  }
+
+  .shopping-page__list-actions > .shopping-segmented {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .shopping-page__list-actions > button {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 8px;
+  }
+
+  .shopping-page__list-actions > .shopping-page__warning,
+  .shopping-page__list-actions > .shopping-supplier-edit { grid-column: 1 / -1; }
+  .shopping-group { padding-top: 18px; }
+
+  .shopping-line,
+  .shopping-line--source-view {
+    grid-template-columns: 26px minmax(66px, 88px) minmax(0, 1fr) 30px;
+    gap: 6px;
+    min-height: 58px;
+    padding: 8px;
+  }
+
+  .shopping-line--quantity-editing {
+    grid-template-columns: minmax(88px, 112px) minmax(38px, 54px) minmax(0, 1fr);
+  }
+
+  .shopping-line--supplier-editing {
+    grid-template-columns: 26px minmax(66px, 88px) minmax(0, 1fr);
+  }
+
+  .shopping-line__name {
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  .shopping-modal__panel {
+    max-height: calc(100vh - 20px);
+    padding: 18px;
+    border-radius: 18px;
+  }
+}
+
+@media (max-width: 430px) {
+  .shopping-page { padding-inline: 10px; }
+  .shopping-page__list-actions { grid-template-columns: 1fr; }
+
+  .shopping-page__list-actions > .shopping-segmented,
+  .shopping-page__list-actions > .shopping-page__warning,
+  .shopping-page__list-actions > .shopping-supplier-edit { grid-column: 1; }
+
+  .shopping-line,
+  .shopping-line--source-view {
+    grid-template-columns: 24px 72px minmax(0, 1fr) 28px;
+  }
+
+  .shopping-modal__form .shopping-page__split {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .shopping-modal__actions > button { flex: 1 1 0; }
 }
 </style>

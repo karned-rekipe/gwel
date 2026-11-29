@@ -80,8 +80,27 @@ export const shoppingService = {
   },
 
   async listSuppliers(params: { page?: number; per_page?: number; name?: string } = {}): Promise<PaginatedResponse<Supplier>> {
-    const response = await shoppingApi.get<PaginatedResponse<Supplier>>('/suppliers/', { params })
+    const response = await shoppingApi.get<PaginatedResponse<Supplier>>('/suppliers/', {
+      headers: { 'Cache-Control': 'no-cache' },
+      params: { ...params, _cache: Date.now() },
+    })
     return response.data
+  },
+
+  async listAllSuppliers(): Promise<Supplier[]> {
+    const suppliers: Supplier[] = []
+    let page = 1
+    const visitedPages = new Set<number>()
+
+    while (!visitedPages.has(page)) {
+      visitedPages.add(page)
+      const response = await this.listSuppliers({ page, per_page: 100 })
+      suppliers.push(...response.data)
+      if (!response.pagination.next_page) break
+      page = response.pagination.next_page
+    }
+
+    return suppliers
   },
 
   async createSupplier(payload: SupplierCreate): Promise<string> {

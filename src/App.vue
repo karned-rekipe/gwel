@@ -1,14 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import PlanningSettingsModal, {
   type PlanningSettingsSection,
 } from '@/components/planning/PlanningSettingsModal.vue'
-import { useRecipeCatalogStore } from '@/stores/recipeCatalogStore'
 
 const route = useRoute()
 const router = useRouter()
-const recipeCatalog = useRecipeCatalogStore()
 const isMenuOpen = ref(false)
 const planningSettingsSections: PlanningSettingsSection[] = ['hub', 'people', 'vacations', 'attendance', 'meals']
 
@@ -23,7 +21,8 @@ const planningSettingsSection = computed<PlanningSettingsSection | null>(() => {
 const isSettingsRoute = computed(() => (
   isPlanningRoute.value
     ? planningSettingsSection.value !== null
-    : ['ingredient-settings', 'tags-home', 'tags-detail'].includes(String(route.name))
+    : String(route.name).startsWith('settings-')
+      || ['ingredient-settings', 'tags-home', 'tags-detail'].includes(String(route.name))
 ))
 
 const setPlanningSettingsSection = (section: PlanningSettingsSection | null): void => {
@@ -48,9 +47,6 @@ watch(
   },
 )
 
-onMounted(() => {
-  recipeCatalog.warmup()
-})
 </script>
 
 <template>
@@ -147,7 +143,7 @@ onMounted(() => {
           </button>
           <RouterLink
             v-else
-            :to="{ name: 'ingredient-settings' }"
+            :to="{ name: 'settings-home' }"
             :class="['app-shell__icon-link', { 'app-shell__icon-link--active': isSettingsRoute }]"
             :aria-label="settingsLabel"
             :title="settingsLabel"
@@ -178,22 +174,22 @@ onMounted(() => {
 <style scoped>
 .app-shell {
   min-height: 100vh;
-  background: var(--color-background);
+  background: transparent;
 }
 
 .app-shell__header {
   position: sticky;
   top: 0;
   z-index: 100;
-  background: rgba(245, 245, 247, 0.82);
-  border-bottom: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-background) 86%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-primary) 14%, var(--color-border));
   backdrop-filter: saturate(180%) blur(20px);
 }
 
 .app-shell__nav {
   position: relative;
   z-index: 130;
-  max-width: 1240px;
+  max-width: 1320px;
   margin: 0 auto;
   padding: 10px clamp(16px, 4vw, 24px);
   display: grid;
@@ -221,23 +217,25 @@ onMounted(() => {
 }
 
 .app-shell__logo-mark {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 28%, var(--color-border));
+  border-radius: 10px;
   background: var(--color-surface);
-  color: var(--color-text-primary);
+  color: var(--color-primary-dark);
   font-size: 0.9rem;
-  font-weight: 700;
+  font-weight: 800;
+  box-shadow: var(--shadow-sm);
 }
 
 .app-shell__logo-title {
   display: block;
-  font-size: 1rem;
-  font-weight: 650;
+  font-size: 1.05rem;
+  font-weight: 750;
+  letter-spacing: -0.025em;
 }
 
 .app-shell__links {
@@ -278,8 +276,8 @@ onMounted(() => {
 
 .app-shell__link:hover,
 .app-shell__link--active {
-  color: var(--color-text-primary);
-  background: var(--color-secondary-dark);
+  color: var(--color-primary-dark);
+  background: var(--color-accent-soft);
   text-decoration: none;
 }
 
@@ -304,8 +302,8 @@ onMounted(() => {
 .app-shell__icon-link--active,
 .app-shell__menu-button:hover,
 .app-shell__menu-button--active {
-  color: var(--color-text-primary);
-  background: var(--color-secondary-dark);
+  color: var(--color-primary-dark);
+  background: var(--color-accent-soft);
   text-decoration: none;
 }
 
@@ -367,9 +365,9 @@ onMounted(() => {
     gap: 4px;
     padding: 8px;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-lg);
     background: var(--color-surface);
-    box-shadow: 0 18px 48px rgba(15, 23, 42, 0.16);
+    box-shadow: var(--shadow-lg);
   }
 
   .app-shell__links--open {

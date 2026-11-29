@@ -91,7 +91,7 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   padding: clamp(10px, 3vw, 28px);
-  background: rgba(15, 23, 42, 0.46);
+  background: var(--color-overlay);
   backdrop-filter: blur(5px);
 }
 
@@ -102,9 +102,9 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   background: var(--color-background);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-xl);
 }
 
 .planning-settings-modal__bar {
@@ -114,7 +114,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   padding: 8px 10px;
   border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
+  background: color-mix(in srgb, var(--color-accent-soft) 46%, var(--color-surface));
 }
 
 .planning-settings-modal__action {
@@ -132,8 +132,8 @@ onBeforeUnmount(() => {
 
 .planning-settings-modal__action:hover {
   border-color: var(--color-border);
-  background: var(--color-surface-muted);
-  color: var(--color-text-primary);
+  background: var(--color-accent-soft);
+  color: var(--color-primary-dark);
 }
 
 .planning-settings-modal__action svg {

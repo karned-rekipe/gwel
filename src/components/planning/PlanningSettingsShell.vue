@@ -16,20 +16,22 @@ defineProps<{
 
 <style scoped>
 .planning-settings-shell {
-  width: min(1180px, 100%);
+  width: min(var(--page-max-width), 100%);
   margin: 0 auto;
-  padding: 4px 20px 48px;
+  padding: 12px var(--page-gutter) 56px;
 }
 
 .planning-settings-shell__header {
   max-width: 720px;
-  margin-bottom: 22px;
+  margin-bottom: 28px;
 }
 
 .planning-settings-shell__header h1 {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: clamp(1.8rem, 4vw, 2.5rem);
-  line-height: 1.08;
+  font-size: clamp(2.15rem, 5vw, 3.4rem);
+  font-weight: 760;
+  letter-spacing: -0.05em;
+  line-height: 1;
 }
 </style>

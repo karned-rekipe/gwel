@@ -27,17 +27,17 @@ defineEmits<{
 .resource-search {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
 }
 
 .resource-search__input {
-  min-height: 38px;
+  min-height: 44px;
   width: 100%;
   padding: 8px 11px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-surface) 96%, var(--color-accent-soft));
   color: var(--color-text-primary);
   font: inherit;
   outline: none;
@@ -45,6 +45,7 @@ defineEmits<{
 
 .resource-search__input:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.12);
+  background: var(--color-surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 15%, transparent);
 }
 </style>

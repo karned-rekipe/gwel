@@ -84,6 +84,50 @@ const router = createRouter({
       },
     },
     {
+      path: '/settings',
+      name: 'settings-home',
+      component: () => import('../views/SettingsHomeView.vue'),
+      meta: {
+        title: 'Configuration',
+      },
+    },
+    {
+      path: '/settings/groups',
+      name: 'settings-groups',
+      component: () => import('../views/IngredientSettingsView.vue'),
+      props: { section: 'groups' },
+      meta: {
+        title: 'Groupes d’ingrédients',
+      },
+    },
+    {
+      path: '/settings/rayons',
+      name: 'settings-rayons',
+      component: () => import('../views/IngredientSettingsView.vue'),
+      props: { section: 'rayons' },
+      meta: {
+        title: 'Rayons',
+      },
+    },
+    {
+      path: '/settings/suppliers',
+      name: 'settings-suppliers',
+      component: () => import('../views/IngredientSettingsView.vue'),
+      props: { section: 'suppliers' },
+      meta: {
+        title: 'Fournisseurs',
+      },
+    },
+    {
+      path: '/settings/maintenance',
+      name: 'settings-maintenance',
+      component: () => import('../views/IngredientSettingsView.vue'),
+      props: { section: 'maintenance' },
+      meta: {
+        title: 'Maintenance du catalogue',
+      },
+    },
+    {
       path: '/settings/tags',
       name: 'tags-home',
       component: () => import('../views/TagListView.vue'),
@@ -102,10 +146,7 @@ const router = createRouter({
     {
       path: '/settings/ingredients',
       name: 'ingredient-settings',
-      component: () => import('../views/IngredientSettingsView.vue'),
-      meta: {
-        title: 'Réglages ingrédients',
-      },
+      redirect: { name: 'settings-home' },
     },
     {
       path: '/tags',

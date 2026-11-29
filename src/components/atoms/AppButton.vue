@@ -29,7 +29,7 @@ defineEmits<{
   min-width: 44px;
   padding: 10px 16px;
   font-size: 0.95rem;
-  font-weight: 600;
+  font-weight: 720;
   line-height: 1.3;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
@@ -38,7 +38,9 @@ defineEmits<{
     background var(--transition-base),
     border-color var(--transition-base),
     color var(--transition-base),
-    opacity var(--transition-base);
+    opacity var(--transition-base),
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -54,10 +56,12 @@ defineEmits<{
 .app-button--primary {
   background: var(--color-primary);
   color: #ffffff;
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--color-primary) 18%, transparent);
 }
 
 .app-button--primary:hover:not(:disabled) {
   background: var(--color-primary-dark);
+  transform: translateY(-1px);
 }
 
 .app-button--primary:active:not(:disabled) {
@@ -71,17 +75,22 @@ defineEmits<{
 }
 
 .app-button--secondary:hover:not(:disabled) {
-  background: var(--color-secondary);
+  background: var(--color-accent-soft);
   border-color: var(--color-border-hover);
+  color: var(--color-primary-dark);
+  transform: translateY(-1px);
 }
 
 .app-button--danger {
-  background: var(--color-danger);
-  color: #ffffff;
+  border-color: color-mix(in srgb, var(--color-danger) 28%, var(--color-border));
+  background: color-mix(in srgb, var(--color-danger) 9%, var(--color-surface));
+  color: var(--color-danger-dark);
 }
 
 .app-button--danger:hover:not(:disabled) {
-  background: var(--color-danger-dark);
+  border-color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 15%, var(--color-surface));
+  transform: translateY(-1px);
 }
 
 .app-button:disabled {

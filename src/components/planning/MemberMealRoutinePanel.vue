@@ -86,7 +86,7 @@ const loadCatalogs = async (): Promise<void> => {
   try {
     const [recipePage, ingredientList] = await Promise.all([
       recipeService.listEligibleRecipes({ page: 1, page_size: 100 }),
-      ingredientService.getAll(undefined, 200),
+      ingredientService.getAll(undefined, 100),
     ])
     recipes.value = recipePage.data
     ingredients.value = ingredientList

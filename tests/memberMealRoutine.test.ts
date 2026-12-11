@@ -32,4 +32,5 @@ test('manages routines from each household member card', async () => {
   assert.match(people, /<MemberMealRoutinePanel/)
   assert.match(panel, /Une quantité absente ne sera jamais estimée et restera « à vérifier »/)
   assert.match(panel, /recipeService\.listEligibleRecipes/)
+  assert.match(panel, /ingredientService\.getAll\(undefined, 100\)/)
 })

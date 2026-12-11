@@ -16,6 +16,7 @@ const editingMember = ref<HouseholdMember | null>(null)
 const routineMember = ref<HouseholdMember | null>(null)
 const routineOpenError = ref<string | null>(null)
 const creatingMemberType = ref<MemberType>('resident')
+let routineOpenSerial = 0
 const residents = computed(() => membersStore.members.filter((member) => member.member_type === 'resident'))
 const recurringGuests = computed(() => membersStore.members.filter((member) => member.member_type === 'recurring_guest'))
 
@@ -31,15 +32,22 @@ const openEditMemberModal = (member: HouseholdMember): void => {
 }
 
 const openRoutines = async (member: HouseholdMember): Promise<void> => {
+  const serial = ++routineOpenSerial
   routineOpenError.value = null
   if (!preferencesStore.current || preferencesStore.loading) {
     await preferencesStore.fetchPreferences()
   }
+  if (serial !== routineOpenSerial) return
   if (preferencesStore.error || !preferencesStore.current) {
     routineOpenError.value = preferencesStore.error ?? 'Chargement des moments du planning impossible.'
     return
   }
   routineMember.value = member
+}
+
+const closeRoutines = (): void => {
+  routineOpenSerial += 1
+  routineMember.value = null
 }
 
 const closeMemberModal = (): void => {
@@ -124,9 +132,10 @@ onMounted(() => {
 
     <MemberMealRoutinePanel
       v-if="routineMember"
+      :key="routineMember.uuid"
       :member="routineMember"
       :meal-slots="preferencesStore.current?.meal_slots ?? []"
-      @close="routineMember = null"
+      @close="closeRoutines"
     />
   </PlanningSettingsShell>
 </template>

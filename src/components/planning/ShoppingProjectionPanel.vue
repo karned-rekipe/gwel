@@ -6,6 +6,7 @@ const props = defineProps<{
   projection: ShoppingProjection | null
   loading?: boolean
   householdMembers?: HouseholdMember[]
+  ingredientNames?: Record<string, string>
 }>()
 
 const memberLabel = (memberId: string | null | undefined): string => {
@@ -19,6 +20,12 @@ const warningLabel = (warning: ShoppingProjection['warnings'][number]): string =
   if (warning.code === 'unit_mismatch') return 'Unités incompatibles'
   return warning.code
 }
+
+const ingredientLabel = (ingredientUuid: string): string => (
+  props.ingredientNames?.[ingredientUuid]
+  ?? props.projection?.ingredients.find((ingredient) => ingredient.ingredient_uuid === ingredientUuid)?.name
+  ?? ingredientUuid
+)
 </script>
 
 <template>
@@ -54,6 +61,7 @@ const warningLabel = (warning: ShoppingProjection['warnings'][number]): string =
             :key="`${warning.code}-${warning.ingredient_uuid ?? 'global'}-${warning.member_id ?? 'member'}-${warning.routine_uuid ?? 'routine'}`"
           >
             <strong>{{ warningLabel(warning) }}</strong>
+            <span v-if="warning.ingredient_uuid">Ingrédient : {{ ingredientLabel(warning.ingredient_uuid) }}</span>
             <span v-if="warning.member_id">{{ memberLabel(warning.member_id) }}</span>
             <span v-if="warning.routine_uuid">{{ warning.routine_uuid }}</span>
             <small v-if="warning.details">{{ warning.details }}</small>

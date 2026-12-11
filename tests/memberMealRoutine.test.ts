@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
+import { collectPlanIngredientNames } from '../src/components/planning/shoppingProjection.ts'
 import { weeklyRoutineRepetitions } from '../src/types/memberMealRoutine.ts'
+import type { MealPlanRead } from '../src/types/mealPlan.ts'
 
 test('computes the deterministic weekly repetition estimate', () => {
   assert.equal(weeklyRoutineRepetitions({
@@ -34,6 +36,9 @@ test('manages routines from each household member card', async () => {
   const panel = await readFile(new URL('../src/components/planning/MemberMealRoutinePanel.vue', import.meta.url), 'utf8')
 
   assert.match(people, /v-if="routineMember"/)
+  assert.match(people, /const serial = \+\+routineOpenSerial/)
+  assert.match(people, /serial !== routineOpenSerial/)
+  assert.match(people, /:key="routineMember\.uuid"/)
   assert.match(memberCard, /emit\('routines', member\)/)
   assert.match(panel, /role="dialog"/)
   assert.match(panel, /<RecipePicker/)
@@ -80,6 +85,9 @@ test('keeps routine mutations ordered and refreshes the active planning view', a
 
   assert.match(store, /const serial = \+\+viewFetchSerial/)
   assert.match(store, /serial === viewFetchSerial/)
+  assert.match(store, /currentOperationSerial/)
+  assert.match(store, /stateSerial === currentStateSerial/)
+  assert.match(store, /replaceCurrent\(stateSerial/)
   assert.match(store, /routineRevision/)
   assert.match(panel, /requestClose/)
   assert.match(panel, /focusAfterMutation/)
@@ -89,6 +97,8 @@ test('keeps routine mutations ordered and refreshes the active planning view', a
   for (const view of [list, daily, detail]) {
     assert.match(view, /watch\(\(\) => store\.routineRevision/)
   }
+  assert.match(detail, /const serial = \+\+projectionFetchSerial/)
+  assert.match(detail, /serial === projectionFetchSerial/)
 })
 
 test('shows routine provenance and warnings even when source plans are unavailable', async () => {
@@ -103,4 +113,32 @@ test('shows routine provenance and warnings even when source plans are unavailab
   assert.match(shopping, /v-if="selectedSourceBreakdown\.length"/)
   assert.match(projection, /Alertes de projection/)
   assert.match(projection, /candidate\.source_type === 'member_routine'/)
+  assert.match(projection, /ingredientLabel\(warning\.ingredient_uuid\)/)
+})
+
+test('collects ingredient names from routine and recipe snapshots for projection warnings', () => {
+  const plan = {
+    slots: [{
+      items: [{
+        ingredient_uuid: 'manual-ingredient',
+        ingredient_name: 'Carotte',
+        recipe_snapshot: {
+          ingredients: [{ ingredient_uuid: 'meal-recipe-ingredient', name: 'Poireau' }],
+        },
+      }],
+      routine_occurrences: [{
+        ingredients: [{ ingredient_uuid: 'routine-ingredient', name: 'Lait' }],
+        recipe_snapshot: {
+          ingredients: [{ ingredient_uuid: 'routine-recipe-ingredient', name: 'Cacao' }],
+        },
+      }],
+    }],
+  } as unknown as MealPlanRead
+
+  assert.deepEqual(collectPlanIngredientNames(plan), {
+    'manual-ingredient': 'Carotte',
+    'meal-recipe-ingredient': 'Poireau',
+    'routine-ingredient': 'Lait',
+    'routine-recipe-ingredient': 'Cacao',
+  })
 })

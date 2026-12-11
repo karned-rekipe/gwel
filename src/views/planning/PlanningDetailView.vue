@@ -6,6 +6,7 @@ import PlanningMembersRequired from '@/components/planning/PlanningMembersRequir
 import PlanStatusBadge from '@/components/planning/PlanStatusBadge.vue'
 import PlanTransitionMenu from '@/components/planning/PlanTransitionMenu.vue'
 import ShoppingProjectionPanel from '@/components/planning/ShoppingProjectionPanel.vue'
+import { collectPlanIngredientNames } from '@/components/planning/shoppingProjection'
 import { mealPlannerService } from '@/services/mealPlannerService'
 import { useMealPlanStore } from '@/stores/mealPlanStore'
 import { useHouseholdMembersStore } from '@/stores/householdMembersStore'
@@ -20,20 +21,33 @@ const membersLoaded = ref(false)
 const projection = ref<ShoppingProjection | null>(null)
 const projectionLoading = ref(false)
 const actionError = ref<string | null>(null)
+let projectionFetchSerial = 0
 
 const plan = computed(() => store.current)
 const hasRequestedPlan = computed(() => plan.value?.uuid === props.uuid)
 const canDelete = computed(() => plan.value?.status === 'draft' || plan.value?.status === 'abandoned')
+const projectionIngredientNames = computed(() => collectPlanIngredientNames(plan.value))
 
 const loadProjection = async (): Promise<void> => {
-  if (!plan.value) return
+  const planUuid = plan.value?.uuid
+  const serial = ++projectionFetchSerial
+  if (!planUuid) {
+    projection.value = null
+    projectionLoading.value = false
+    return
+  }
   projectionLoading.value = true
   try {
-    projection.value = await mealPlannerService.shoppingProjection(plan.value.uuid)
+    const nextProjection = await mealPlannerService.shoppingProjection(planUuid)
+    if (serial === projectionFetchSerial && plan.value?.uuid === planUuid) {
+      projection.value = nextProjection
+    }
   } catch {
-    projection.value = null
+    if (serial === projectionFetchSerial && plan.value?.uuid === planUuid) {
+      projection.value = null
+    }
   } finally {
-    projectionLoading.value = false
+    if (serial === projectionFetchSerial) projectionLoading.value = false
   }
 }
 
@@ -137,6 +151,7 @@ onMounted(() => {
           :projection="projection"
           :loading="projectionLoading"
           :household-members="membersStore.members"
+          :ingredient-names="projectionIngredientNames"
         />
       </section>
     </template>

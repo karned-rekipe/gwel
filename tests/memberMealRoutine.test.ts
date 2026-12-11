@@ -23,6 +23,9 @@ test('keeps generated occurrences explicit and locally skippable', async () => {
   assert.match(cell, /Automatique/)
   assert.match(cell, /skipOccurrence\(occurrence\.routine_uuid, occurrence\.occurrence_date\)/)
   assert.match(cell, /@click\.stop="skipRoutineOccurrence\(occurrence\)"/)
+  assert.match(cell, /class="meal-slot__content"/)
+  assert.match(cell, /@keydown\.enter\.stop/)
+  assert.match(cell, /@keydown\.space\.stop/)
 })
 
 test('manages routines from each household member card', async () => {
@@ -42,4 +45,20 @@ test('manages routines from each household member card', async () => {
   assert.match(panel, /String\(draft\.quantity\)\.trim\(\)/)
   assert.match(panel, /upsertRoutine\(savedRoutine\)/)
   assert.doesNotMatch(panel, /closeForm\(\)\s+await loadRoutines\(\)/)
+  assert.match(panel, /resolveMealSlotDefinitions\(props\.mealSlots, \[\]\)/)
+  assert.match(panel, /isoDateFromDate\(new Date\(\)\)/)
+  assert.match(panel, /const ingredientChanged = Boolean/)
+  assert.match(panel, /form\.source_type === 'ingredients'[\s\S]*?form\.ingredients\.some/)
+  assert.match(panel, /:disabled="saving" @click="closeForm"/)
+  assert.match(panel, /:disabled="loading"[\s\S]*?@click="openCreate"/)
+  assert.match(panel, /handleSheetKeydown/)
+  assert.match(panel, /label:has\(input:focus-visible\)/)
+})
+
+test('keeps the existing planning grid mounted while refreshing a routine', async () => {
+  const detail = await readFile(new URL('../src/views/planning/PlanningDetailView.vue', import.meta.url), 'utf8')
+
+  assert.match(detail, /const hasRequestedPlan = computed/)
+  assert.match(detail, /store\.loading && !hasRequestedPlan/)
+  assert.match(detail, /@routine-changed="loadPlan"/)
 })

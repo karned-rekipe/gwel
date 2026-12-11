@@ -22,6 +22,7 @@ const projectionLoading = ref(false)
 const actionError = ref<string | null>(null)
 
 const plan = computed(() => store.current)
+const hasRequestedPlan = computed(() => plan.value?.uuid === props.uuid)
 const canDelete = computed(() => plan.value?.status === 'draft' || plan.value?.status === 'abandoned')
 
 const loadProjection = async (): Promise<void> => {
@@ -93,12 +94,12 @@ onMounted(() => {
     <RouterLink :to="{ name: 'planning-list' }" class="planning-detail__back">Retour aux plans</RouterLink>
 
     <p v-if="membersStore.error" class="planning-detail__error">{{ membersStore.error }}</p>
-    <p v-if="store.loading || !membersLoaded" class="planning-detail__muted">Chargement…</p>
+    <p v-if="!membersLoaded || (store.loading && !hasRequestedPlan)" class="planning-detail__muted">Chargement…</p>
     <PlanningMembersRequired
       v-else-if="!membersStore.error && !membersStore.members.length"
     />
     <p v-else-if="store.error" class="planning-detail__error">{{ store.error }}</p>
-    <template v-else-if="plan">
+    <template v-else-if="plan && hasRequestedPlan">
       <header class="planning-detail__header">
         <div>
           <div class="planning-detail__title-line">

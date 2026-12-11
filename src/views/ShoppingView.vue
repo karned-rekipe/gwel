@@ -353,7 +353,7 @@ const formatSourceDate = (value: string | null | undefined): string => {
 const sourceLabelForLine = (line: ShoppingSourceLine, context: SourceContext | null): string => {
   if (line.source_type === 'member_routine') {
     const memberName = householdMembersStore.members.find((member) => member.uuid === line.member_id)?.name
-    return [line.routine_label || 'Habitude du foyer', memberName].filter(Boolean).join(' · ')
+    return [line.routine_label || 'Habitude du foyer', memberName ?? line.member_id].filter(Boolean).join(' · ')
   }
   if (context?.item.item_type === 'recipe') {
     return context.item.recipe_snapshot?.title ?? 'Recette sans nom'

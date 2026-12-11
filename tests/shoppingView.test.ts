@@ -60,6 +60,7 @@ test('shows member routine provenance and review warnings', async () => {
   assert.match(view, /line\.source_type === 'member_routine'/)
   assert.match(view, /line\.routine_label \|\| 'Habitude du foyer'/)
   assert.match(view, /householdMembersStore\.members\.find/)
+  assert.match(view, /memberName \?\? line\.member_id/)
   assert.match(view, /missing_quantity/)
   assert.match(view, /missing_unit/)
   assert.match(view, /<span role="columnheader">Source<\/span>/)

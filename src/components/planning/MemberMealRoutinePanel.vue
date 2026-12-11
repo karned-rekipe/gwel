@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import IngredientPicker from '@/components/planning/IngredientPicker.vue'
 import RecipePicker from '@/components/planning/RecipePicker.vue'
+import { resolveMealSlotDefinitions } from '@/components/planning/mealSlotDefinitions'
 import { memberMealRoutineService } from '@/services/memberMealRoutineService'
 import type { HouseholdMember } from '@/types/householdMember'
 import {
@@ -15,6 +16,7 @@ import {
 } from '@/types/memberMealRoutine'
 import type { Ingredient, Recipe } from '@/types/recipe'
 import type { MealSlotDefinition } from '@/types/tenantPreferences'
+import { isoDateFromDate } from '@/utils/localDate'
 
 const props = defineProps<{
   member: HouseholdMember
@@ -41,15 +43,17 @@ const editing = ref<MemberMealRoutine | null>(null)
 const pickerMode = ref<PickerMode>(null)
 const ingredientPickerIndex = ref<number | null>(null)
 const selectedRecipeName = ref('')
+const sheetRef = ref<HTMLElement | null>(null)
+const returnFocusElement = document.activeElement instanceof HTMLElement ? document.activeElement : null
 
-const today = new Date().toISOString().slice(0, 10)
-const defaultSlotCode = computed(() => props.mealSlots[0]?.code ?? 'breakfast')
+const availableMealSlots = computed(() => resolveMealSlotDefinitions(props.mealSlots, []))
+const defaultSlotCode = computed(() => availableMealSlots.value[0]?.code ?? 'lunch')
 const form = reactive({
   label: '',
   active: true,
   slot_code: '',
   days_of_week: [] as DayOfWeek[],
-  valid_from: today,
+  valid_from: isoDateFromDate(new Date()),
   valid_to: '',
   repetitions: 1,
   source_type: 'recipe' as MemberRoutineSourceType,
@@ -63,7 +67,7 @@ const selectedIngredientUuid = computed(() => {
 })
 
 const mealSlotLabel = (code: string): string => (
-  props.mealSlots.find((slot) => slot.code === code)?.label ?? code
+  availableMealSlots.value.find((slot) => slot.code === code)?.label ?? code
 )
 
 const sourceLabel = (routine: MemberMealRoutine): string => {
@@ -103,7 +107,7 @@ const resetForm = (): void => {
   form.active = true
   form.slot_code = defaultSlotCode.value
   form.days_of_week = []
-  form.valid_from = today
+  form.valid_from = isoDateFromDate(new Date())
   form.valid_to = ''
   form.repetitions = 1
   form.source_type = 'recipe'
@@ -114,6 +118,7 @@ const resetForm = (): void => {
 }
 
 const openCreate = (): void => {
+  if (loading.value) return
   resetForm()
   error.value = null
   formOpen.value = true
@@ -171,9 +176,12 @@ const chooseIngredient = (ingredient: Ingredient): void => {
   if (ingredientPickerIndex.value === null) return
   const index = ingredientPickerIndex.value
   const draft = form.ingredients[index] ?? emptyIngredient()
+  const ingredientChanged = Boolean(draft.ingredient_uuid && draft.ingredient_uuid !== ingredient.uuid)
+  const defaultUnit = ingredient.unit_profile.default_recipe_unit ?? ingredient.unit ?? ''
+  if (ingredientChanged) draft.quantity = ''
   draft.ingredient_uuid = ingredient.uuid
   draft.name = ingredient.name
-  if (!draft.unit) draft.unit = ingredient.unit_profile.default_recipe_unit ?? ingredient.unit ?? ''
+  if (ingredientChanged || !draft.unit) draft.unit = defaultUnit
   if (!form.ingredients[index]) form.ingredients.splice(index, 0, draft)
   closePicker()
 }
@@ -211,7 +219,10 @@ const validateForm = (): string | null => {
   if (form.source_type === 'ingredients' && !form.ingredients.some((item) => item.ingredient_uuid)) {
     return 'Ajoute au moins un ingrédient.'
   }
-  if (form.ingredients.some((item) => item.quantity && Number(item.quantity) <= 0)) {
+  if (
+    form.source_type === 'ingredients'
+    && form.ingredients.some((item) => item.quantity && Number(item.quantity) <= 0)
+  ) {
     return 'Les quantités doivent être positives.'
   }
   return null
@@ -277,9 +288,56 @@ const removeIngredient = (index: number): void => {
   form.ingredients.splice(index, 1)
 }
 
+const focusableElements = (): HTMLElement[] => {
+  if (!sheetRef.value) return []
+  return Array.from(sheetRef.value.querySelectorAll<HTMLElement>(
+    'button:not(:disabled), input:not(:disabled), select:not(:disabled), [href], [tabindex]:not([tabindex="-1"])',
+  )).filter((element) => element.offsetParent !== null)
+}
+
+const handleSheetKeydown = (event: KeyboardEvent): void => {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    emit('close')
+    return
+  }
+  if (event.key !== 'Tab') return
+  const focusable = focusableElements()
+  const first = focusable[0]
+  const last = focusable[focusable.length - 1]
+  if (!first || !last) {
+    event.preventDefault()
+    sheetRef.value?.focus()
+    return
+  }
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
+
+const focusSheetStart = (): void => {
+  void nextTick(() => {
+    const first = focusableElements()[0]
+    if (first) first.focus()
+    else sheetRef.value?.focus()
+  })
+}
+
+watch([pickerMode, formOpen], focusSheetStart)
+
 onMounted(() => {
   resetForm()
   void loadRoutines()
+  focusSheetStart()
+})
+
+onBeforeUnmount(() => {
+  returnFocusElement?.focus()
 })
 </script>
 
@@ -287,10 +345,13 @@ onMounted(() => {
   <Teleport to="body">
     <div class="routine-sheet__backdrop" @click.self="emit('close')">
       <section
+        ref="sheetRef"
         class="routine-sheet"
         role="dialog"
         aria-modal="true"
+        tabindex="-1"
         :aria-label="`Habitudes de consommation de ${member.name}`"
+        @keydown="handleSheetKeydown"
       >
         <header class="routine-sheet__header">
           <button
@@ -360,8 +421,7 @@ onMounted(() => {
               <label class="routine-form__field">
                 <span>Moment</span>
                 <select v-model="form.slot_code" required>
-                  <option v-for="slot in mealSlots" :key="slot.code" :value="slot.code">{{ slot.label }}</option>
-                  <option v-if="!mealSlots.length" value="breakfast">Petit-déjeuner</option>
+                  <option v-for="slot in availableMealSlots" :key="slot.code" :value="slot.code">{{ slot.label }}</option>
                 </select>
               </label>
               <label class="routine-form__field">
@@ -462,7 +522,7 @@ onMounted(() => {
 
             <p v-if="error" class="routine-sheet__error" role="alert">{{ error }}</p>
             <footer class="routine-form__actions">
-              <button type="button" @click="closeForm">Annuler</button>
+              <button type="button" :disabled="saving" @click="closeForm">Annuler</button>
               <button type="submit" class="routine-sheet__primary" :disabled="saving">
                 {{ saving ? 'Enregistrement…' : 'Enregistrer l’habitude' }}
               </button>
@@ -509,7 +569,12 @@ onMounted(() => {
             <p>Ajoute ce que {{ member.name }} consomme régulièrement pour ne plus le planifier à la main.</p>
           </div>
 
-          <button type="button" class="routine-sheet__primary routine-sheet__add" @click="openCreate">
+          <button
+            type="button"
+            class="routine-sheet__primary routine-sheet__add"
+            :disabled="loading"
+            @click="openCreate"
+          >
             ＋ Nouvelle habitude
           </button>
         </div>
@@ -668,6 +733,7 @@ onMounted(() => {
 .routine-form__days label { min-height: 40px; display: grid; place-items: center; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text-secondary); font-size: 0.8rem; font-weight: 750; cursor: pointer; }
 .routine-form__days input { position: absolute; opacity: 0; pointer-events: none; }
 .routine-form__days label.is-selected { border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface)); color: var(--color-primary); }
+.routine-form__days label:has(input:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
 .routine-form__source-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .routine-form__source-types label { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; align-items: start; padding: 13px; border: 1px solid var(--color-border); border-radius: var(--radius-md); cursor: pointer; }

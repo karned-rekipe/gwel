@@ -17,6 +17,11 @@ import type {
   IngredientUnitProfile,
 } from '@/types/recipe'
 import type { Supplier } from '@/types/shopping'
+import {
+  ingredientPortionInputValue,
+  ingredientPortionLabel,
+  parseIngredientPortionInput,
+} from '@/utils/ingredientPortion'
 
 const props = defineProps<{
   ingredient: Ingredient
@@ -86,7 +91,7 @@ const form = reactive({
   kcalPer100g: '', kcalPer100ml: '', nutriScore: 'unknown' as NutriScore, ciqualCode: '', nutritionValidated: false,
   carbon: '', agribalyseCode: '', environmentalScore: '', sustainabilityValidated: false,
   allergenValidated: false,
-  referenceUnit: 'unknown' as ReferenceUnit, purchaseUnit: '', recipeUnit: '', allowedUnits: '',
+  referenceUnit: 'unknown' as ReferenceUnit, purchaseUnit: '', recipeUnit: '', portionUnit: '', quantityPerPerson: '', allowedUnits: '',
   conversions: [] as ConversionRow[], packages: [] as PackageRow[],
   substitutionPolicy: 'unknown' as SubstitutionPolicy,
   substituteUuids: [] as string[], substitutionNotes: '', substitutionValidated: false,
@@ -117,6 +122,8 @@ const selectedSubstitutions = computed(() =>
     .map((uuid) => ingredientChoices.value.find((item) => item.uuid === uuid))
     .filter((item): item is Ingredient => Boolean(item)),
 )
+const portionResult = computed(() => parseIngredientPortionInput(form.quantityPerPerson))
+const portionHelp = computed(() => ingredientPortionLabel(portionResult.value.value, form.portionUnit))
 
 const numberOrNull = (value: string): number | null => {
   const parsed = Number(value.trim().replace(',', '.'))
@@ -149,6 +156,8 @@ const syncForm = (ingredient: Ingredient): void => {
   form.referenceUnit = ingredient.unit_profile.reference_unit
   form.purchaseUnit = ingredient.unit_profile.default_purchase_unit ?? ''
   form.recipeUnit = ingredient.unit_profile.default_recipe_unit ?? ''
+  form.portionUnit = ingredient.unit ?? ''
+  form.quantityPerPerson = ingredientPortionInputValue(ingredient.quantity)
   form.allowedUnits = ingredient.unit_profile.allowed_units.join(', ')
   form.conversions = ingredient.unit_profile.conversions.map((item) => ({ from: item.from_unit, to: item.to_unit, factor: String(item.factor) }))
   form.packages = ingredient.package_profiles.map((item) => ({ label: item.label, packageUnit: item.package_unit, quantity: String(item.net_quantity), netUnit: item.net_unit }))
@@ -190,6 +199,7 @@ const save = (): void => {
   formError.value = ''
   const name = form.name.trim()
   if (!name) { formError.value = 'Le nom de l’ingrédient est obligatoire.'; return }
+  if (portionResult.value.error) { formError.value = portionResult.value.error; return }
   if (form.conversions.some((row) => !row.from.trim() || !row.to.trim() || (numberOrNull(row.factor) ?? 0) <= 0)) {
     formError.value = 'Chaque conversion doit préciser deux unités et un facteur positif.'
     return
@@ -253,7 +263,8 @@ const save = (): void => {
     name, group_uuid: form.groupUuid || null, rayon_uuid: form.rayonUuid || null,
     main_supplier_uuid: form.mainSupplierUuid || null,
     secondary_supplier_uuids: form.secondarySupplierUuids.filter((uuid) => uuid !== form.mainSupplierUuid),
-    unit: form.recipeUnit.trim() || (form.referenceUnit !== 'unknown' ? form.referenceUnit : null),
+    unit: form.portionUnit.trim() || null,
+    quantity: portionResult.value.value,
     season_months: months, seasonality_profile: seasonalityProfile, nutrition_profile: nutritionProfile,
     sustainability_profile: sustainabilityProfile, allergen_profile: allergenProfile, unit_profile: unitProfile,
     package_profiles: packages, substitution_profile: substitutionProfile,
@@ -335,11 +346,28 @@ const save = (): void => {
     </section>
 
     <section id="ingredient-units" class="ingredient-editor__section">
-      <div class="ingredient-editor__section-title"><div><h3>Unités et conversions</h3><p>Unités utilisées dans les recettes et lors de l’achat.</p></div></div>
+      <div class="ingredient-editor__section-title"><div><h3>Portion, unités et conversions</h3><p>La quantité par personne alimente le planning. Elle reste indépendante des formats proposés à l’achat.</p></div></div>
       <div class="ingredient-editor__fields ingredient-editor__fields--three">
         <label><span>Unité de référence</span><select v-model="form.referenceUnit"><option v-for="unit in referenceUnits" :key="unit" :value="unit">{{ unit }}</option></select></label>
         <label><span>Unité d’achat</span><input v-model="form.purchaseUnit" type="text" placeholder="barquette" /></label>
         <label><span>Unité en recette</span><input v-model="form.recipeUnit" type="text" placeholder="g" /></label>
+        <label><span>Unité de portion</span><input v-model="form.portionUnit" type="text" placeholder="kg" /></label>
+        <label>
+          <span>Quantité par personne</span>
+          <input
+            v-model="form.quantityPerPerson"
+            type="text"
+            inputmode="decimal"
+            placeholder="0,25"
+            :aria-invalid="Boolean(portionResult.error)"
+            aria-describedby="ingredient-portion-help"
+          />
+          <small
+            id="ingredient-portion-help"
+            :class="{ 'ingredient-editor__field-error': portionResult.error }"
+            :role="portionResult.error ? 'alert' : undefined"
+          >{{ portionResult.error || portionHelp || 'À renseigner pour ajouter directement cet ingrédient au planning.' }}</small>
+        </label>
         <label class="ingredient-editor__span-three"><span>Unités autorisées</span><input v-model="form.allowedUnits" type="text" placeholder="g, kg, pièce" /><small>Séparez les unités par une virgule.</small></label>
       </div>
       <div class="ingredient-editor__rows">
@@ -453,6 +481,7 @@ const save = (): void => {
 .ingredient-editor__span-three { grid-column: span 3; }
 .ingredient-editor label { display: grid; gap: 6px; color: var(--color-text-secondary); font-size: 0.84rem; font-weight: 700; }
 .ingredient-editor label small { color: var(--color-text-tertiary); font-weight: 500; }
+.ingredient-editor label .ingredient-editor__field-error { color: var(--color-danger); font-weight: 700; }
 .ingredient-editor input, .ingredient-editor select, .ingredient-editor textarea { min-width: 0; box-sizing: border-box; min-height: 44px; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 11px; background: var(--color-background); color: var(--color-text-primary); font: inherit; }
 .ingredient-editor textarea { resize: vertical; line-height: 1.5; }
 .ingredient-editor select[multiple] { min-height: 126px; }

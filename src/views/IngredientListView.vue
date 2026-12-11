@@ -34,6 +34,12 @@ import {
 } from '@/utils/entityCollections'
 import { ingredientDisplayMediaProfile } from '@/utils/ingredientImagePreview'
 import {
+  ingredientPortionInputValue,
+  ingredientPortionLabel,
+  ingredientPortionUnit,
+  parseIngredientPortionInput,
+} from '@/utils/ingredientPortion'
+import {
   closeResourceLayer,
   createResourceLayersState,
   minimizeResourceLayer,
@@ -71,6 +77,7 @@ const recipeLayers = computed(() => layers.value.sessions.filter((session) => se
 
 const form = reactive({
   name: '',
+  quantity: '',
   unit: '',
   groupUuid: '',
   rayonUuid: '',
@@ -114,6 +121,8 @@ const hasNext = computed(() => pagination.value?.has_next ?? false)
 const visibleIncompleteIngredients = computed(() => ingredients.value.filter(isIngredientIncomplete))
 const isEmpty = computed(() => !isLoading.value && ingredients.value.length === 0)
 const formModalTitle = computed(() => editingUuid.value ? 'Modifier un ingrédient' : 'Créer un ingrédient')
+const formPortion = computed(() => parseIngredientPortionInput(form.quantity))
+const formPortionHelp = computed(() => ingredientPortionLabel(formPortion.value.value, form.unit))
 const supplierByUuid = computed(() => new Map(suppliers.value.map((supplier) => [supplier.uuid, supplier.name] as const)))
 
 const matchesCurrentSearch = (ingredient: Ingredient): boolean => {
@@ -242,6 +251,9 @@ const packageLabel = (ingredient: Ingredient): string =>
     ? ingredient.package_profiles.map((item) => `${item.label} ${item.net_quantity} ${item.net_unit}`).join(' ; ')
     : 'Aucun'
 
+const portionLabel = (ingredient: Ingredient): string =>
+  ingredientPortionLabel(ingredient.quantity, ingredientPortionUnit(ingredient)) ?? 'Non renseignée'
+
 const substitutionLabel = (ingredient: Ingredient): string => {
   const profile = ingredient.substitution_profile
   if (profile.default_policy === 'unknown') return 'Non évaluée'
@@ -340,6 +352,7 @@ const loadRemaining = async (): Promise<void> => {
 
 const resetForm = (): void => {
   form.name = ''
+  form.quantity = ''
   form.unit = ''
   form.groupUuid = ''
   form.rayonUuid = ''
@@ -357,6 +370,7 @@ const openCreateModal = (): void => {
 const editIngredient = (ingredient: Ingredient): void => {
   editingUuid.value = ingredient.uuid
   form.name = ingredient.name
+  form.quantity = ingredientPortionInputValue(ingredient.quantity)
   form.unit = ingredient.unit ?? ''
   form.groupUuid = ingredient.group_uuid ?? ''
   form.rayonUuid = ingredient.rayon_uuid ?? ''
@@ -376,8 +390,11 @@ const closeFormModal = (): void => {
 }
 
 const submit = (): void => {
+  if (formPortion.value.error) return
+
   const payload = {
     name: form.name.trim(),
+    quantity: formPortion.value.value,
     unit: form.unit.trim() || null,
     group_uuid: form.groupUuid || null,
     rayon_uuid: form.rayonUuid || null,
@@ -405,7 +422,6 @@ const submit = (): void => {
   createIngredient({
     ...payload,
     green_score: null,
-    quantity: null,
     season_months: {},
   }, {
     onSuccess: async (createdIngredient) => {
@@ -710,7 +726,12 @@ onMounted(async () => {
             <small>{{ selectedIngredient.unit_profile.conversions.length }} conversion(s)</small>
           </article>
           <article class="ingredient-page__info-tile">
-            <span>Conditionnements</span>
+            <span>Quantité par personne</span>
+            <strong>{{ portionLabel(selectedIngredient) }}</strong>
+            <small>Portion utilisée par le planning</small>
+          </article>
+          <article class="ingredient-page__info-tile">
+            <span>Conditionnements d’achat</span>
             <strong>{{ packageLabel(selectedIngredient) }}</strong>
           </article>
           <article class="ingredient-page__info-tile">
@@ -737,7 +758,31 @@ onMounted(async () => {
         </header>
         <form class="ingredient-page__modal-form" @submit.prevent="submit">
           <AppInput id="ingredient-name" v-model="form.name" label="Nom" placeholder="Tomate" required />
-          <AppInput id="ingredient-unit" v-model="form.unit" label="Unité" placeholder="g" />
+          <div class="ingredient-page__portion-fields">
+            <label class="ingredient-page__field" for="ingredient-quantity">
+              <span>Quantité par personne</span>
+              <input
+                id="ingredient-quantity"
+                v-model="form.quantity"
+                type="text"
+                inputmode="decimal"
+                placeholder="0,25"
+                :aria-invalid="Boolean(formPortion.error)"
+                aria-describedby="ingredient-quantity-help"
+              />
+              <small
+                id="ingredient-quantity-help"
+                :class="{ 'ingredient-page__field-error': formPortion.error }"
+                :role="formPortion.error ? 'alert' : undefined"
+              >
+                {{ formPortion.error || formPortionHelp || 'Portion de consommation unitaire utilisée par le planning.' }}
+              </small>
+            </label>
+            <AppInput id="ingredient-unit" v-model="form.unit" label="Unité de référence" placeholder="pièce" />
+            <p>
+              Cette portion est indépendante des conditionnements d’achat et du nombre d’unités par paquet.
+            </p>
+          </div>
           <label class="ingredient-page__field">
             <span>Groupe</span>
             <select v-model="form.groupUuid">
@@ -758,7 +803,7 @@ onMounted(async () => {
           </div>
           <div class="ingredient-page__modal-actions">
             <AppButton type="button" variant="secondary" @click="closeFormModal">Annuler</AppButton>
-            <AppButton type="submit" :disabled="!form.name.trim() || isCreating || isUpdating">
+            <AppButton type="submit" :disabled="!form.name.trim() || Boolean(formPortion.error) || isCreating || isUpdating">
               {{ editingUuid ? 'Enregistrer' : 'Créer' }}
             </AppButton>
           </div>
@@ -829,6 +874,7 @@ onMounted(async () => {
 }
 
 .ingredient-page__field select,
+.ingredient-page__field input,
 .ingredient-page__dedupe select {
   min-height: 38px;
   border: 1px solid var(--color-border);
@@ -837,6 +883,32 @@ onMounted(async () => {
   color: var(--color-text-primary);
   font: inherit;
   padding: 8px 10px;
+}
+
+.ingredient-page__portion-fields {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ingredient-page__portion-fields > p {
+  grid-column: 1 / -1;
+  margin: -4px 0 0;
+  color: var(--color-text-tertiary);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.ingredient-page__field small {
+  color: var(--color-text-tertiary);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.ingredient-page__field .ingredient-page__field-error {
+  color: var(--color-danger);
+  font-weight: 650;
 }
 
 .ingredient-page__field select[multiple] {
@@ -1153,6 +1225,7 @@ onMounted(async () => {
 
   .ingredient-page__info-grid,
   .ingredient-page__modal-form,
+  .ingredient-page__portion-fields,
   .ingredient-page__dedupe-row {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -18,6 +18,7 @@ export interface Ingredient {
   group?: IngredientGroup | null
   green_score?: number | null
   unit?: string | null
+  /** Consumption quantity per person, expressed in `unit`. */
   quantity?: number | null
   season_months: Record<number, number>
   media_profile: IngredientMediaProfile
@@ -40,6 +41,7 @@ export interface IngredientPayload {
   secondary_supplier_uuids?: string[]
   green_score?: number | null
   unit?: string | null
+  /** Consumption quantity per person, expressed in `unit`. */
   quantity?: number | null
   season_months: Record<number, number>
   media_profile?: IngredientMediaProfile

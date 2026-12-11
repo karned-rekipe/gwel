@@ -1,4 +1,5 @@
 import type { ApiResponse, PaginatedResponse } from '@/types/api'
+import type { MemberRoutineOccurrence } from '@/types/memberMealRoutine'
 
 export type MealPlanStatus = 'draft' | 'confirmed' | 'done' | 'abandoned'
 export type SlotCode = string
@@ -82,6 +83,7 @@ export interface MealSlot {
   headcount_source?: HeadcountSource | null
   member_ids: string[]
   items: MealItem[]
+  routine_occurrences?: MemberRoutineOccurrence[]
 }
 
 export interface MealPlanRead {
@@ -171,6 +173,14 @@ export interface ShoppingProjectionLine {
   unit: string
   scale_factor: number
   headcount?: number | null
+  routine_uuid?: string | null
+  routine_label?: string | null
+  occurrence_uuid?: string | null
+  member_id?: string | null
+  source_food_type?: string | null
+  recipe_uuid?: string | null
+  unit_quantity?: number | null
+  occurrence_count?: number | null
 }
 
 export interface ShoppingProjectionIngredient {
@@ -196,7 +206,14 @@ export interface ShoppingProjection {
     groups_count: number
   }
   ingredients: ShoppingProjectionIngredient[]
-  warnings: Array<{ code: string; ingredient_uuid?: string; details?: string }>
+  warnings: Array<{
+    code: string
+    ingredient_uuid?: string | null
+    details?: string | null
+    status?: string | null
+    routine_uuid?: string | null
+    member_id?: string | null
+  }>
 }
 
 export type MealPlanApiResponse = ApiResponse<MealPlanRead>

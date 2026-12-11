@@ -124,6 +124,7 @@ onMounted(() => {
           :household-members="membersStore.members"
           :uses-named-members="true"
           @patch="applyPatch"
+          @routine-changed="loadPlan"
         />
         <ShoppingProjectionPanel :projection="projection" :loading="projectionLoading" />
       </section>

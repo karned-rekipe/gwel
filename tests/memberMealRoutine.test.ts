@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+
+import { weeklyRoutineRepetitions } from '../src/types/memberMealRoutine.ts'
+
+test('computes the deterministic weekly repetition estimate', () => {
+  assert.equal(weeklyRoutineRepetitions({
+    active: true,
+    days_of_week: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'],
+    repetitions: 3,
+  }), 21)
+  assert.equal(weeklyRoutineRepetitions({
+    active: false,
+    days_of_week: ['monday'],
+    repetitions: 3,
+  }), 0)
+})
+
+test('keeps generated occurrences explicit and locally skippable', async () => {
+  const cell = await readFile(new URL('../src/components/planning/MealSlotCell.vue', import.meta.url), 'utf8')
+
+  assert.match(cell, /Automatique/)
+  assert.match(cell, /skipOccurrence\(occurrence\.routine_uuid, occurrence\.occurrence_date\)/)
+  assert.match(cell, /@click\.stop="skipRoutineOccurrence\(occurrence\)"/)
+})
+
+test('manages routines from each household member card', async () => {
+  const people = await readFile(new URL('../src/views/planning/PlanningPeopleView.vue', import.meta.url), 'utf8')
+  const panel = await readFile(new URL('../src/components/planning/MemberMealRoutinePanel.vue', import.meta.url), 'utf8')
+
+  assert.match(people, /<MemberMealRoutinePanel/)
+  assert.match(panel, /Une quantité absente ne sera jamais estimée et restera « à vérifier »/)
+  assert.match(panel, /recipeService\.listEligibleRecipes/)
+})

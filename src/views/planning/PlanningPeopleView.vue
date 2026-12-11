@@ -3,11 +3,14 @@ import { computed, onMounted, ref } from 'vue'
 import AppButton from '@/components/atoms/AppButton.vue'
 import HouseholdMemberCard from '@/components/planning/HouseholdMemberCard.vue'
 import HouseholdMemberFormModal from '@/components/planning/HouseholdMemberFormModal.vue'
+import MemberMealRoutinePanel from '@/components/planning/MemberMealRoutinePanel.vue'
 import PlanningSettingsShell from '@/components/planning/PlanningSettingsShell.vue'
 import { useHouseholdMembersStore } from '@/stores/householdMembersStore'
+import { useTenantPreferencesStore } from '@/stores/tenantPreferencesStore'
 import type { HouseholdMember, MemberType } from '@/types/householdMember'
 
 const membersStore = useHouseholdMembersStore()
+const preferencesStore = useTenantPreferencesStore()
 const showMemberModal = ref(false)
 const editingMember = ref<HouseholdMember | null>(null)
 const creatingMemberType = ref<MemberType>('resident')
@@ -36,6 +39,7 @@ const memberSaved = (): void => {
 
 onMounted(() => {
   void membersStore.fetchMembers()
+  void preferencesStore.fetchPreferences()
 })
 </script>
 
@@ -54,12 +58,16 @@ onMounted(() => {
           <span>{{ residents.length }}</span>
         </header>
         <div v-if="residents.length" class="people-page__grid">
-          <HouseholdMemberCard
-            v-for="member in residents"
-            :key="member.uuid"
-            :member="member"
-            @edit="openEditMemberModal"
-          />
+          <div v-for="member in residents" :key="member.uuid" class="people-page__member">
+            <HouseholdMemberCard
+              :member="member"
+              @edit="openEditMemberModal"
+            />
+            <MemberMealRoutinePanel
+              :member="member"
+              :meal-slots="preferencesStore.current?.meal_slots ?? []"
+            />
+          </div>
         </div>
         <p v-else class="people-page__group-empty">Aucun membre du foyer.</p>
         <div class="people-page__group-action">
@@ -75,12 +83,16 @@ onMounted(() => {
           <span>{{ recurringGuests.length }}</span>
         </header>
         <div v-if="recurringGuests.length" class="people-page__grid">
-          <HouseholdMemberCard
-            v-for="member in recurringGuests"
-            :key="member.uuid"
-            :member="member"
-            @edit="openEditMemberModal"
-          />
+          <div v-for="member in recurringGuests" :key="member.uuid" class="people-page__member">
+            <HouseholdMemberCard
+              :member="member"
+              @edit="openEditMemberModal"
+            />
+            <MemberMealRoutinePanel
+              :member="member"
+              :meal-slots="preferencesStore.current?.meal_slots ?? []"
+            />
+          </div>
         </div>
         <p v-else class="people-page__group-empty">Aucun invité régulier.</p>
         <div class="people-page__group-action">
@@ -149,8 +161,16 @@ onMounted(() => {
 
 .people-page__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
   gap: 12px;
+}
+
+.people-page__member {
+  min-width: 0;
+}
+
+.people-page__member :deep(.household-member-card) {
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
 }
 
 .people-page__group-action {

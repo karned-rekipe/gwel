@@ -4,6 +4,7 @@ import ScreenWakeLockButton from '@/components/molecules/ScreenWakeLockButton.vu
 import { ingredientService } from '@/services/ingredientService'
 import { mealPlannerService } from '@/services/mealPlannerService'
 import { shoppingService } from '@/services/shoppingService'
+import { useHouseholdMembersStore } from '@/stores/householdMembersStore'
 import type { MealItem, MealPlanRead, MealSlot } from '@/types/mealPlan'
 import type { ShoppingItem, ShoppingItemPatch, ShoppingList, ShoppingSourceLine, Supplier } from '@/types/shopping'
 import { isoDateFromDate } from '@/utils/localDate'
@@ -66,6 +67,7 @@ const loadingSourceDetails = ref(false)
 const sourceDetailsError = ref<string | null>(null)
 const createListModalOpen = ref(false)
 const createListSubmitting = ref(false)
+const householdMembersStore = useHouseholdMembersStore()
 
 const supplierEditForm = reactive({
   supplierUuid: '',
@@ -244,12 +246,13 @@ const selectedSourceBreakdown = computed<SourceBreakdownLine[]>(() => {
     const sourceLabel = sourceLabelForLine(line, context)
 
     return {
-      key: `${line.source_uuid}-${line.slot_date ?? 'date'}-${line.slot_code ?? 'slot'}-${index}`,
+      key: `${line.occurrence_uuid ?? line.source_uuid}-${line.slot_date ?? 'date'}-${line.slot_code ?? 'slot'}-${index}`,
       line,
       context,
       sourceLabel,
       headcount,
-      baseQuantity: line.scale_factor > 0 ? line.scaled_quantity / line.scale_factor : null,
+      baseQuantity: line.unit_quantity
+        ?? (line.scale_factor > 0 ? line.scaled_quantity / line.scale_factor : null),
     }
   })
 })
@@ -331,6 +334,8 @@ const warningLabel = (code: string, details: string | null | undefined): string 
     return `Conversion à vérifier${details ? ` · ${details.split(' vs ').join(' / ')}` : ''}`
   }
   if (code === 'empty_projection') return 'Aucun ingrédient trouvé pour cette période'
+  if (code === 'missing_quantity') return `Quantité d’habitude à vérifier${details ? ` · ${details}` : ''}`
+  if (code === 'missing_unit') return `Unité d’habitude à vérifier${details ? ` · ${details}` : ''}`
   return `${code}${details ? ` · ${details}` : ''}`
 }
 
@@ -346,6 +351,10 @@ const formatSourceDate = (value: string | null | undefined): string => {
 }
 
 const sourceLabelForLine = (line: ShoppingSourceLine, context: SourceContext | null): string => {
+  if (line.source_type === 'member_routine') {
+    const memberName = householdMembersStore.members.find((member) => member.uuid === line.member_id)?.name
+    return [line.routine_label || 'Habitude du foyer', memberName].filter(Boolean).join(' · ')
+  }
   if (context?.item.item_type === 'recipe') {
     return context.item.recipe_snapshot?.title ?? 'Recette sans nom'
   }
@@ -736,6 +745,7 @@ const saveSupplierAssignments = async (): Promise<void> => {
 }
 
 onMounted(async () => {
+  void householdMembersStore.fetchMembers()
   loading.value = true
   try {
     const [, listResult] = await Promise.allSettled([loadSuppliers(), loadLists(true)])
@@ -1087,7 +1097,7 @@ onMounted(async () => {
             <span role="columnheader">Jour</span>
             <span role="columnheader">Repas</span>
             <span role="columnheader">Personnes</span>
-            <span role="columnheader">Recette</span>
+            <span role="columnheader">Source</span>
             <span role="columnheader">Base</span>
             <span role="columnheader">Facteur</span>
             <span role="columnheader">Quantité</span>

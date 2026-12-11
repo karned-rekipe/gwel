@@ -113,6 +113,7 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
         headcount_source: null,
         member_ids: [],
         items: [],
+        routine_occurrences: [],
       }
       plan.slots.push(slot)
     }

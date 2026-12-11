@@ -114,6 +114,7 @@ onMounted(async () => {
         :loading="store.loading"
         @patch="applyPatch"
         @extend-period="extendPeriod"
+        @routine-changed="loadCalendar"
       />
     </section>
   </main>

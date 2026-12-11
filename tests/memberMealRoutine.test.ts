@@ -90,6 +90,8 @@ test('keeps routine mutations ordered and refreshes the active planning view', a
   assert.match(store, /replaceCurrent\(stateSerial/)
   assert.match(store, /enqueueCurrentRequest\(\(\) => mealPlannerService\.get/)
   assert.match(store, /enqueueCurrentRequest\(\(\) => \{[\s\S]*?mealPlannerService\.patch/)
+  assert.match(store, /enqueueCurrentRequest\(async \(\) => \{\s+const previous/)
+  assert.doesNotMatch(store, /calendarMutationSerial/)
   assert.match(store, /routineRevision/)
   assert.match(panel, /requestClose/)
   assert.match(panel, /focusAfterMutation/)

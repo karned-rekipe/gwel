@@ -39,7 +39,6 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
   const error = ref<string | null>(null)
   const routineRevision = ref(0)
   const enqueueCurrentRequest = createAsyncQueue()
-  let calendarMutationSerial = 0
   let viewFetchSerial = 0
   let currentOperationSerial = 0
   let currentStateSerial = 0
@@ -219,26 +218,25 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
   }
 
   async function applyCalendarPatch(operations: SlotPatchOperation[], params: MealCalendarParams = {}): Promise<void> {
-    const previous = current.value ? clonePlan(current.value) : null
-    const serial = ++calendarMutationSerial
     const stateSerial = ++currentOperationSerial
-    currentStateSerial = stateSerial
-    applyOptimisticCalendarPatch(operations)
+    await enqueueCurrentRequest(async () => {
+      const previous = current.value ? clonePlan(current.value) : null
+      const previousEtag = currentEtag.value
+      currentStateSerial = stateSerial
+      applyOptimisticCalendarPatch(operations)
 
-    const request = enqueueCurrentRequest(async () => {
-      const { payload, etag } = await mealPlannerService.patchCalendar(operations, params)
-      if (serial === calendarMutationSerial && stateSerial === currentStateSerial) {
-        replaceCurrent(stateSerial, payload.data ?? current.value, etag)
+      try {
+        const { payload, etag } = await mealPlannerService.patchCalendar(operations, params)
+        if (stateSerial === currentStateSerial) {
+          replaceCurrent(stateSerial, payload.data ?? current.value, etag)
+        }
+      } catch (err) {
+        if (stateSerial === currentStateSerial && previous) {
+          replaceCurrent(stateSerial, previous, previousEtag)
+        }
+        throw err
       }
     })
-    try {
-      await request
-    } catch (err) {
-      if (serial === calendarMutationSerial && stateSerial === currentStateSerial && previous) {
-        replaceCurrent(stateSerial, previous, currentEtag.value)
-      }
-      throw err
-    }
   }
 
   async function transition(target: MealPlanStatus): Promise<void> {

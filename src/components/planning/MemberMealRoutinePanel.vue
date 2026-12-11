@@ -217,16 +217,28 @@ const validateForm = (): string | null => {
   return null
 }
 
+const upsertRoutine = (savedRoutine: MemberMealRoutine): void => {
+  const existingIndex = routines.value.findIndex((routine) => routine.uuid === savedRoutine.uuid)
+  if (existingIndex < 0) {
+    routines.value = [savedRoutine, ...routines.value]
+    return
+  }
+  routines.value = routines.value.map((routine, index) => (
+    index === existingIndex ? savedRoutine : routine
+  ))
+}
+
 const save = async (): Promise<void> => {
   error.value = validateForm()
   if (error.value) return
   saving.value = true
   try {
     const payload = payloadFromForm()
-    if (editing.value) await memberMealRoutineService.update(editing.value, payload)
-    else await memberMealRoutineService.create(payload)
+    const savedRoutine = editing.value
+      ? await memberMealRoutineService.update(editing.value, payload)
+      : await memberMealRoutineService.create(payload)
+    upsertRoutine(savedRoutine)
     closeForm()
-    await loadRoutines()
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Enregistrement impossible.'
   } finally {
@@ -239,7 +251,7 @@ const remove = async (routine: MemberMealRoutine): Promise<void> => {
   error.value = null
   try {
     await memberMealRoutineService.remove(routine)
-    await loadRoutines()
+    routines.value = routines.value.filter((candidate) => candidate.uuid !== routine.uuid)
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Suppression impossible.'
   }
@@ -248,8 +260,8 @@ const remove = async (routine: MemberMealRoutine): Promise<void> => {
 const restoreOccurrence = async (routine: MemberMealRoutine, occurrenceDate: string): Promise<void> => {
   error.value = null
   try {
-    await memberMealRoutineService.restoreOccurrence(routine, occurrenceDate)
-    await loadRoutines()
+    const restoredRoutine = await memberMealRoutineService.restoreOccurrence(routine, occurrenceDate)
+    upsertRoutine(restoredRoutine)
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Restauration impossible.'
   }

@@ -40,4 +40,6 @@ test('manages routines from each household member card', async () => {
   assert.doesNotMatch(panel, /ingredientService\.getAll/)
   assert.doesNotMatch(panel, /<select v-model="form\.recipe_uuid"/)
   assert.match(panel, /String\(draft\.quantity\)\.trim\(\)/)
+  assert.match(panel, /upsertRoutine\(savedRoutine\)/)
+  assert.doesNotMatch(panel, /closeForm\(\)\s+await loadRoutines\(\)/)
 })

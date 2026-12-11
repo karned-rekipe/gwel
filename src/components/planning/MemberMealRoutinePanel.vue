@@ -26,7 +26,7 @@ const emit = defineEmits<{ close: [] }>()
 interface RoutineIngredientDraft {
   ingredient_uuid: string
   name: string
-  quantity: string
+  quantity: string | number
   unit: string
 }
 
@@ -178,11 +178,14 @@ const chooseIngredient = (ingredient: Ingredient): void => {
   closePicker()
 }
 
-const ingredientPayload = (draft: RoutineIngredientDraft): MemberRoutineIngredientPayload => ({
-  ingredient_uuid: draft.ingredient_uuid,
-  quantity: draft.quantity.trim() ? Number(draft.quantity) : null,
-  unit: draft.unit.trim() || null,
-})
+const ingredientPayload = (draft: RoutineIngredientDraft): MemberRoutineIngredientPayload => {
+  const quantity = String(draft.quantity).trim()
+  return {
+    ingredient_uuid: draft.ingredient_uuid,
+    quantity: quantity ? Number(quantity) : null,
+    unit: draft.unit.trim() || null,
+  }
+}
 
 const payloadFromForm = (): MemberMealRoutinePayload => ({
   member_id: props.member.uuid,

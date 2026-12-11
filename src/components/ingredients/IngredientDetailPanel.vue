@@ -18,6 +18,7 @@ import {
   ingredientDisplayMediaProfile,
   ingredientHasDisplayImage,
 } from '@/utils/ingredientImagePreview'
+import { ingredientPortionLabel, ingredientPortionUnit } from '@/utils/ingredientPortion'
 
 const props = defineProps<{
   ingredient: Ingredient
@@ -105,6 +106,11 @@ const unitsLabel = computed(() => {
   const units = [profile.reference_unit !== 'unknown' ? profile.reference_unit : null, ...profile.allowed_units]
   return [...new Set(units.filter(Boolean))].join(', ') || 'Non renseignées'
 })
+
+const portionLabel = computed(() => (
+  ingredientPortionLabel(props.ingredient.quantity, ingredientPortionUnit(props.ingredient))
+  ?? 'Non renseignée'
+))
 
 const packagesLabel = computed(() =>
   props.ingredient.package_profiles.length
@@ -224,8 +230,9 @@ const generate = (): void => {
       </article>
       <article><span>Environnement</span><strong>{{ environmentLabel }}</strong></article>
       <article><span>Allergènes</span><strong>{{ allergenLabel }}</strong></article>
+      <article><span>Quantité par personne</span><strong>{{ portionLabel }}</strong><small>Portion utilisée par le planning</small></article>
       <article><span>Unités</span><strong>{{ unitsLabel }}</strong></article>
-      <article><span>Conditionnements</span><strong>{{ packagesLabel }}</strong></article>
+      <article><span>Conditionnements d’achat</span><strong>{{ packagesLabel }}</strong></article>
       <article><span>Substitutions</span><strong>{{ substitutionsLabel }}</strong></article>
       <article><span>Fournisseurs</span><strong>{{ mainSupplierLabel }}</strong><small>{{ secondarySupplierLabel }}</small></article>
     </section>

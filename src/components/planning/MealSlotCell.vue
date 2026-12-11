@@ -18,6 +18,7 @@ import { useRecipeWishlistStore } from '@/stores/recipeWishlistStore'
 import type { HouseholdMember } from '@/types/householdMember'
 import type { MealItem, MealItemPayload, MealPreparationOpenRequest, MealSlot, SlotPatchOperation } from '@/types/mealPlan'
 import type { Ingredient, Recipe } from '@/types/recipe'
+import { ingredientPlanningPortion } from '@/utils/ingredientPortion'
 
 type ItemActionMode = 'move' | 'members'
 type MoveSlotRow = { slot_code: string; label: string }
@@ -474,15 +475,6 @@ const addWishlistRecipe = (recipe: Recipe): void => {
   }
 }
 
-const unitFromIngredient = (ingredient: Ingredient): string => {
-  const referenceUnit = ingredient.unit_profile?.reference_unit
-  return (
-    ingredient.unit?.trim() ||
-    ingredient.unit_profile?.default_recipe_unit?.trim() ||
-    (referenceUnit && referenceUnit !== 'unknown' ? referenceUnit : '')
-  )
-}
-
 const selectIngredient = (ingredient: Ingredient): void => {
   selectedIngredient.value = ingredient
   selectedIngredientUuid.value = ingredient.uuid
@@ -496,11 +488,15 @@ const addIngredient = (ingredient?: Ingredient): boolean => {
 
   const headcount = requiredItemHeadcount()
   const ingredientToAdd = selectedIngredient.value
-  const unit = ingredientToAdd ? unitFromIngredient(ingredientToAdd) || 'unité' : ''
 
   if (headcount === null) return false
   if (!ingredientToAdd) {
     addError.value = "L'ingrédient doit être sélectionné dans la collection."
+    return false
+  }
+  const portion = ingredientPlanningPortion(ingredientToAdd)
+  if (!portion) {
+    addError.value = `Définis d’abord une quantité par personne strictement positive sur la fiche de « ${ingredientToAdd.name} ».`
     return false
   }
 
@@ -508,8 +504,8 @@ const addIngredient = (ingredient?: Ingredient): boolean => {
     item_type: 'ingredient',
     ingredient_uuid: ingredientToAdd.uuid,
     ingredient_name: ingredientToAdd.name,
-    ingredient_quantity: 1,
-    ingredient_unit: unit,
+    ingredient_quantity: portion.quantity,
+    ingredient_unit: portion.unit,
     headcount,
     member_ids: memberIdsForNewItem(),
   })

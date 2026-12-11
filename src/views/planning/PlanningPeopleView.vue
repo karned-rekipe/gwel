@@ -13,6 +13,7 @@ const membersStore = useHouseholdMembersStore()
 const preferencesStore = useTenantPreferencesStore()
 const showMemberModal = ref(false)
 const editingMember = ref<HouseholdMember | null>(null)
+const routineMember = ref<HouseholdMember | null>(null)
 const creatingMemberType = ref<MemberType>('resident')
 const residents = computed(() => membersStore.members.filter((member) => member.member_type === 'resident'))
 const recurringGuests = computed(() => membersStore.members.filter((member) => member.member_type === 'recurring_guest'))
@@ -26,6 +27,10 @@ const openCreateMemberModal = (memberType: MemberType): void => {
 const openEditMemberModal = (member: HouseholdMember): void => {
   editingMember.value = member
   showMemberModal.value = true
+}
+
+const openRoutines = (member: HouseholdMember): void => {
+  routineMember.value = member
 }
 
 const closeMemberModal = (): void => {
@@ -62,10 +67,7 @@ onMounted(() => {
             <HouseholdMemberCard
               :member="member"
               @edit="openEditMemberModal"
-            />
-            <MemberMealRoutinePanel
-              :member="member"
-              :meal-slots="preferencesStore.current?.meal_slots ?? []"
+              @routines="openRoutines"
             />
           </div>
         </div>
@@ -87,10 +89,7 @@ onMounted(() => {
             <HouseholdMemberCard
               :member="member"
               @edit="openEditMemberModal"
-            />
-            <MemberMealRoutinePanel
-              :member="member"
-              :meal-slots="preferencesStore.current?.meal_slots ?? []"
+              @routines="openRoutines"
             />
           </div>
         </div>
@@ -109,6 +108,13 @@ onMounted(() => {
       :default-member-type="creatingMemberType"
       @close="closeMemberModal"
       @saved="memberSaved"
+    />
+
+    <MemberMealRoutinePanel
+      v-if="routineMember"
+      :member="routineMember"
+      :meal-slots="preferencesStore.current?.meal_slots ?? []"
+      @close="routineMember = null"
     />
   </PlanningSettingsShell>
 </template>
@@ -167,10 +173,6 @@ onMounted(() => {
 
 .people-page__member {
   min-width: 0;
-}
-
-.people-page__member :deep(.household-member-card) {
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
 }
 
 .people-page__group-action {

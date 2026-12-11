@@ -27,10 +27,16 @@ test('keeps generated occurrences explicit and locally skippable', async () => {
 
 test('manages routines from each household member card', async () => {
   const people = await readFile(new URL('../src/views/planning/PlanningPeopleView.vue', import.meta.url), 'utf8')
+  const memberCard = await readFile(new URL('../src/components/planning/HouseholdMemberCard.vue', import.meta.url), 'utf8')
   const panel = await readFile(new URL('../src/components/planning/MemberMealRoutinePanel.vue', import.meta.url), 'utf8')
 
-  assert.match(people, /<MemberMealRoutinePanel/)
+  assert.match(people, /v-if="routineMember"/)
+  assert.match(memberCard, /emit\('routines', member\)/)
+  assert.match(panel, /role="dialog"/)
+  assert.match(panel, /<RecipePicker/)
+  assert.match(panel, /<IngredientPicker/)
   assert.match(panel, /Une quantité absente ne sera jamais estimée et restera « à vérifier »/)
-  assert.match(panel, /recipeService\.listEligibleRecipes/)
-  assert.match(panel, /ingredientService\.getAll\(undefined, 100\)/)
+  assert.doesNotMatch(panel, /recipeService\.listEligibleRecipes/)
+  assert.doesNotMatch(panel, /ingredientService\.getAll/)
+  assert.doesNotMatch(panel, /<select v-model="form\.recipe_uuid"/)
 })

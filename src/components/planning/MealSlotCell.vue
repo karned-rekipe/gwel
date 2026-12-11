@@ -14,6 +14,7 @@ import {
 import { formatMealLabel } from '@/components/planning/mealSlotLabels'
 import { membersForIds } from '@/components/planning/memberDisplay'
 import { useIngredientWishlistStore } from '@/stores/ingredientWishlistStore'
+import { useIngredientCatalogStore } from '@/stores/ingredientCatalogStore'
 import { useRecipeWishlistStore } from '@/stores/recipeWishlistStore'
 import type { HouseholdMember } from '@/types/householdMember'
 import type { MealItem, MealItemPayload, MealPreparationOpenRequest, MealSlot, SlotPatchOperation } from '@/types/mealPlan'
@@ -69,6 +70,7 @@ const itemMemberDraftIds = ref<string[]>([])
 const addError = ref<string | null>(null)
 const previewRecipe = ref<{ uuid: string; name: string } | null>(null)
 const wishlist = useRecipeWishlistStore()
+const ingredientCatalog = useIngredientCatalogStore()
 const ingredientWishlist = useIngredientWishlistStore()
 
 const mealLabel = computed(() => props.mealLabel ?? formatMealLabel(props.slot.slot_code))
@@ -488,6 +490,9 @@ const addIngredient = (ingredient?: Ingredient): boolean => {
 
   const headcount = requiredItemHeadcount()
   const ingredientToAdd = selectedIngredient.value
+    ? ingredientCatalog.ingredients.find((candidate) => candidate.uuid === selectedIngredient.value?.uuid)
+      ?? selectedIngredient.value
+    : null
 
   if (headcount === null) return false
   if (!ingredientToAdd) {

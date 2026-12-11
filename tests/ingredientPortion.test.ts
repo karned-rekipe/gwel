@@ -37,11 +37,11 @@ test('round-trips an existing ingredient portion without losing its decimal valu
 test('copies the catalogue portion exactly into a planned ingredient', () => {
   const portion = ingredientPlanningPortion({
     quantity: 0.25,
-    unit: 'pièce',
-    unit_profile: { reference_unit: 'piece', default_recipe_unit: 'pièce' },
+    unit: 'kg',
+    unit_profile: { reference_unit: 'g', default_recipe_unit: 'g' },
   })
 
-  assert.deepEqual(portion, { quantity: 0.25, unit: 'pièce' })
+  assert.deepEqual(portion, { quantity: 0.25, unit: 'kg' })
   assert.equal((portion?.quantity ?? 0) * 8, 2)
 })
 
@@ -51,20 +51,29 @@ test('never substitutes one when the catalogue portion is absent or invalid', ()
 })
 
 test('wires the portion through both ingredient forms, the detail and planning', async () => {
-  const [list, editor, detail, mealSlot] = await Promise.all([
+  const [list, editor, detail, mealSlot, catalogQueries, catalogStore] = await Promise.all([
     source('../src/views/IngredientListView.vue'),
     source('../src/components/ingredients/IngredientProfileEditor.vue'),
     source('../src/components/ingredients/IngredientDetailPanel.vue'),
     source('../src/components/planning/MealSlotCell.vue'),
+    source('../src/composables/useCatalogQueries.ts'),
+    source('../src/stores/ingredientCatalogStore.ts'),
   ])
 
   assert.match(list, /form\.quantity = ingredientPortionInputValue\(ingredient\.quantity\)/)
   assert.match(list, /quantity: formPortion\.value\.value/)
   assert.match(editor, /form\.quantityPerPerson = ingredientPortionInputValue\(ingredient\.quantity\)/)
+  assert.match(editor, /form\.portionUnit = ingredient\.unit \?\? ''/)
+  assert.match(editor, /form\.recipeUnit = ingredient\.unit_profile\.default_recipe_unit \?\? ''/)
   assert.match(editor, /quantity: portionResult\.value\.value/)
+  assert.match(editor, /unit: form\.portionUnit\.trim\(\) \|\| null/)
+  assert.doesNotMatch(editor, /default_recipe_unit \?\? ingredient\.unit/)
   assert.match(detail, /Quantité par personne/)
   assert.match(detail, /Conditionnements d’achat/)
   assert.match(mealSlot, /ingredientPlanningPortion\(ingredientToAdd\)/)
+  assert.match(mealSlot, /ingredientCatalog\.ingredients\.find/)
   assert.match(mealSlot, /ingredient_quantity: portion\.quantity/)
   assert.doesNotMatch(mealSlot, /ingredient_quantity:\s*1/)
+  assert.match(catalogQueries, /ingredientCatalog\.synchronizeIngredient\(ingredient\)/)
+  assert.match(catalogStore, /ingredients\.value = replaceEntityByUuid\(ingredients\.value, ingredient\)/)
 })

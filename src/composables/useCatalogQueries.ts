@@ -4,6 +4,7 @@ import { equipmentService } from '@/services/equipmentService'
 import { ingredientEnrichmentAgentService } from '@/services/ingredientEnrichmentAgentService'
 import { ingredientGroupService, ingredientRayonService } from '@/services/ingredientSettingService'
 import { ingredientService } from '@/services/ingredientService'
+import { useIngredientCatalogStore } from '@/stores/ingredientCatalogStore'
 import { tagService } from '@/services/tagService'
 import { replaceEntityInCachedCollection } from '@/utils/entityCollections'
 import { withIngredientImageSuggestionPreview } from '@/utils/ingredientImagePreview'
@@ -124,10 +125,12 @@ export function useCreateIngredient() {
 
 export function useUpdateIngredient() {
   const queryClient = useQueryClient()
+  const ingredientCatalog = useIngredientCatalogStore()
   return useMutation({
     mutationFn: ({ uuid, data }: { uuid: string; data: Partial<IngredientPayload> }) =>
       ingredientService.update(uuid, data),
     onSuccess: (ingredient, variables) => {
+      ingredientCatalog.synchronizeIngredient(ingredient)
       queryClient.setQueryData(ingredientKeys.detail(variables.uuid), ingredient)
       queryClient.setQueriesData(
         { queryKey: ingredientKeys.lists() },

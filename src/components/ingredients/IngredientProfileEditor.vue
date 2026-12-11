@@ -91,7 +91,7 @@ const form = reactive({
   kcalPer100g: '', kcalPer100ml: '', nutriScore: 'unknown' as NutriScore, ciqualCode: '', nutritionValidated: false,
   carbon: '', agribalyseCode: '', environmentalScore: '', sustainabilityValidated: false,
   allergenValidated: false,
-  referenceUnit: 'unknown' as ReferenceUnit, purchaseUnit: '', recipeUnit: '', quantityPerPerson: '', allowedUnits: '',
+  referenceUnit: 'unknown' as ReferenceUnit, purchaseUnit: '', recipeUnit: '', portionUnit: '', quantityPerPerson: '', allowedUnits: '',
   conversions: [] as ConversionRow[], packages: [] as PackageRow[],
   substitutionPolicy: 'unknown' as SubstitutionPolicy,
   substituteUuids: [] as string[], substitutionNotes: '', substitutionValidated: false,
@@ -123,11 +123,7 @@ const selectedSubstitutions = computed(() =>
     .filter((item): item is Ingredient => Boolean(item)),
 )
 const portionResult = computed(() => parseIngredientPortionInput(form.quantityPerPerson))
-const portionUnit = computed(() => (
-  form.recipeUnit.trim()
-  || (form.referenceUnit !== 'unknown' ? form.referenceUnit : '')
-))
-const portionHelp = computed(() => ingredientPortionLabel(portionResult.value.value, portionUnit.value))
+const portionHelp = computed(() => ingredientPortionLabel(portionResult.value.value, form.portionUnit))
 
 const numberOrNull = (value: string): number | null => {
   const parsed = Number(value.trim().replace(',', '.'))
@@ -159,7 +155,8 @@ const syncForm = (ingredient: Ingredient): void => {
   form.allergenValidated = ingredient.allergen_profile.validated
   form.referenceUnit = ingredient.unit_profile.reference_unit
   form.purchaseUnit = ingredient.unit_profile.default_purchase_unit ?? ''
-  form.recipeUnit = ingredient.unit_profile.default_recipe_unit ?? ingredient.unit ?? ''
+  form.recipeUnit = ingredient.unit_profile.default_recipe_unit ?? ''
+  form.portionUnit = ingredient.unit ?? ''
   form.quantityPerPerson = ingredientPortionInputValue(ingredient.quantity)
   form.allowedUnits = ingredient.unit_profile.allowed_units.join(', ')
   form.conversions = ingredient.unit_profile.conversions.map((item) => ({ from: item.from_unit, to: item.to_unit, factor: String(item.factor) }))
@@ -266,7 +263,7 @@ const save = (): void => {
     name, group_uuid: form.groupUuid || null, rayon_uuid: form.rayonUuid || null,
     main_supplier_uuid: form.mainSupplierUuid || null,
     secondary_supplier_uuids: form.secondarySupplierUuids.filter((uuid) => uuid !== form.mainSupplierUuid),
-    unit: form.recipeUnit.trim() || (form.referenceUnit !== 'unknown' ? form.referenceUnit : null),
+    unit: form.portionUnit.trim() || null,
     quantity: portionResult.value.value,
     season_months: months, seasonality_profile: seasonalityProfile, nutrition_profile: nutritionProfile,
     sustainability_profile: sustainabilityProfile, allergen_profile: allergenProfile, unit_profile: unitProfile,
@@ -354,6 +351,7 @@ const save = (): void => {
         <label><span>Unité de référence</span><select v-model="form.referenceUnit"><option v-for="unit in referenceUnits" :key="unit" :value="unit">{{ unit }}</option></select></label>
         <label><span>Unité d’achat</span><input v-model="form.purchaseUnit" type="text" placeholder="barquette" /></label>
         <label><span>Unité en recette</span><input v-model="form.recipeUnit" type="text" placeholder="g" /></label>
+        <label><span>Unité de portion</span><input v-model="form.portionUnit" type="text" placeholder="kg" /></label>
         <label>
           <span>Quantité par personne</span>
           <input

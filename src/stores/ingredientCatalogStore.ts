@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { ingredientService } from '@/services/ingredientService'
 import type { Ingredient } from '@/types/recipe'
+import { replaceEntityByUuid } from '@/utils/entityCollections'
 
 interface StoredIngredientCatalog {
   ingredients: Ingredient[]
@@ -100,6 +101,17 @@ export const useIngredientCatalogStore = defineStore('ingredientCatalog', () => 
     loadedAt.value = 0
   }
 
+  const synchronizeIngredient = (ingredient: Ingredient): void => {
+    hydrateFromStorage()
+    if (!ingredients.value.some((candidate) => candidate.uuid === ingredient.uuid)) {
+      markStale()
+      return
+    }
+
+    ingredients.value = replaceEntityByUuid(ingredients.value, ingredient)
+    persist()
+  }
+
   const refresh = async (options: { force?: boolean; foreground?: boolean } = {}): Promise<void> => {
     hydrateFromStorage()
     if (!options.force && isFresh.value) return
@@ -152,6 +164,7 @@ export const useIngredientCatalogStore = defineStore('ingredientCatalog', () => 
     isFresh,
     hydrateFromStorage,
     markStale,
+    synchronizeIngredient,
     refresh,
     ensureLoaded,
     warmup,

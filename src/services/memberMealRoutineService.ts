@@ -44,8 +44,15 @@ export const memberMealRoutineService = {
     })
   },
 
-  async skipOccurrence(routineUuid: string, occurrenceDate: string): Promise<MemberMealRoutine> {
+  async skipOccurrence(
+    routineUuid: string,
+    occurrenceDate: string,
+    occurrenceSlotCode: string,
+  ): Promise<MemberMealRoutine> {
     const current = await this.get(routineUuid)
+    if (current.payload.slot_code !== occurrenceSlotCode) {
+      throw new Error('Cette habitude a changé de moment. Actualise le planning avant de l’ignorer.')
+    }
     const response = await mealPlannerApi.post<ApiResponse<{
       routine: MemberMealRoutine
     }>>(

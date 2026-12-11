@@ -4,10 +4,10 @@ import IngredientPicker from '@/components/planning/IngredientPicker.vue'
 import RecipePicker from '@/components/planning/RecipePicker.vue'
 import { resolveMealSlotDefinitions } from '@/components/planning/mealSlotDefinitions'
 import { memberMealRoutineService } from '@/services/memberMealRoutineService'
+import { useMealPlanStore } from '@/stores/mealPlanStore'
 import type { HouseholdMember } from '@/types/householdMember'
 import {
   DAYS_OF_WEEK,
-  weeklyRoutineRepetitions,
   type DayOfWeek,
   type MemberMealRoutine,
   type MemberMealRoutinePayload,
@@ -23,7 +23,7 @@ const props = defineProps<{
   mealSlots: MealSlotDefinition[]
 }>()
 
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; changed: [] }>()
 
 interface RoutineIngredientDraft {
   ingredient_uuid: string
@@ -37,6 +37,7 @@ type PickerMode = 'recipe' | 'ingredient' | null
 const routines = ref<MemberMealRoutine[]>([])
 const loading = ref(false)
 const saving = ref(false)
+const busyRoutineUuid = ref<string | null>(null)
 const error = ref<string | null>(null)
 const formOpen = ref(false)
 const editing = ref<MemberMealRoutine | null>(null)
@@ -44,6 +45,9 @@ const pickerMode = ref<PickerMode>(null)
 const ingredientPickerIndex = ref<number | null>(null)
 const selectedRecipeName = ref('')
 const sheetRef = ref<HTMLElement | null>(null)
+const addButtonRef = ref<HTMLButtonElement | null>(null)
+const everyPresence = ref(true)
+const mealPlanStore = useMealPlanStore()
 const returnFocusElement = document.activeElement instanceof HTMLElement ? document.activeElement : null
 
 const availableMealSlots = computed(() => resolveMealSlotDefinitions(props.mealSlots, []))
@@ -107,6 +111,7 @@ const resetForm = (): void => {
   form.active = true
   form.slot_code = defaultSlotCode.value
   form.days_of_week = []
+  everyPresence.value = true
   form.valid_from = isoDateFromDate(new Date())
   form.valid_to = ''
   form.repetitions = 1
@@ -131,6 +136,7 @@ const openEdit = (routine: MemberMealRoutine): void => {
   form.active = routine.active
   form.slot_code = routine.slot_code
   form.days_of_week = [...routine.days_of_week]
+  everyPresence.value = routine.days_of_week.length === 0
   form.valid_from = routine.valid_from ?? ''
   form.valid_to = routine.valid_to ?? ''
   form.repetitions = routine.repetitions
@@ -148,7 +154,8 @@ const openEdit = (routine: MemberMealRoutine): void => {
   closePicker()
 }
 
-const closeForm = (): void => {
+const closeForm = (force = false): void => {
+  if (saving.value && !force) return
   formOpen.value = false
   editing.value = null
   error.value = null
@@ -200,13 +207,15 @@ const payloadFromForm = (): MemberMealRoutinePayload => ({
   label: form.label.trim(),
   active: form.active,
   slot_code: form.slot_code,
-  days_of_week: [...form.days_of_week],
+  days_of_week: everyPresence.value ? [] : [...form.days_of_week],
   valid_from: form.valid_from || null,
   valid_to: form.valid_to || null,
   repetitions: Number(form.repetitions),
   source_type: form.source_type,
   recipe_uuid: form.source_type === 'recipe' ? form.recipe_uuid : null,
-  recipe_servings_per_repetition: Number(form.recipe_servings_per_repetition),
+  recipe_servings_per_repetition: form.source_type === 'recipe'
+    ? Number(form.recipe_servings_per_repetition)
+    : 1,
   ingredients: form.source_type === 'ingredients'
     ? form.ingredients.filter((ingredient) => ingredient.ingredient_uuid).map(ingredientPayload)
     : [],
@@ -214,14 +223,19 @@ const payloadFromForm = (): MemberMealRoutinePayload => ({
 
 const validateForm = (): string | null => {
   if (!form.label.trim()) return 'Le nom de l’habitude est obligatoire.'
-  if (!form.days_of_week.length) return 'Choisis au moins un jour.'
+  if (!everyPresence.value && !form.days_of_week.length) return 'Choisis au moins un jour.'
   if (form.source_type === 'recipe' && !form.recipe_uuid) return 'Choisis une recette.'
   if (form.source_type === 'ingredients' && !form.ingredients.some((item) => item.ingredient_uuid)) {
     return 'Ajoute au moins un ingrédient.'
   }
   if (
     form.source_type === 'ingredients'
-    && form.ingredients.some((item) => item.quantity && Number(item.quantity) <= 0)
+    && form.ingredients.some((item) => {
+      const rawQuantity = String(item.quantity).trim()
+      if (!rawQuantity) return false
+      const quantity = Number(rawQuantity)
+      return !Number.isFinite(quantity) || quantity <= 0
+    })
   ) {
     return 'Les quantités doivent être positives.'
   }
@@ -239,6 +253,25 @@ const upsertRoutine = (savedRoutine: MemberMealRoutine): void => {
   ))
 }
 
+const notifyChanged = (): void => {
+  mealPlanStore.notifyRoutineChanged()
+  emit('changed')
+}
+
+const focusAfterMutation = (routineUuid?: string): void => {
+  void nextTick(() => {
+    const routineAction = routineUuid
+      ? sheetRef.value?.querySelector<HTMLElement>(
+          `[data-routine-uuid="${routineUuid}"] button:not(:disabled)`,
+        )
+      : null
+    const firstRoutineAction = sheetRef.value?.querySelector<HTMLElement>(
+      '[data-routine-uuid] button:not(:disabled)',
+    )
+    ;(routineAction ?? firstRoutineAction ?? addButtonRef.value ?? sheetRef.value)?.focus()
+  })
+}
+
 const save = async (): Promise<void> => {
   error.value = validateForm()
   if (error.value) return
@@ -249,7 +282,9 @@ const save = async (): Promise<void> => {
       ? await memberMealRoutineService.update(editing.value, payload)
       : await memberMealRoutineService.create(payload)
     upsertRoutine(savedRoutine)
-    closeForm()
+    closeForm(true)
+    notifyChanged()
+    focusAfterMutation(savedRoutine.uuid)
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Enregistrement impossible.'
   } finally {
@@ -260,28 +295,58 @@ const save = async (): Promise<void> => {
 const remove = async (routine: MemberMealRoutine): Promise<void> => {
   if (!window.confirm(`Supprimer l’habitude « ${routine.label} » ?`)) return
   error.value = null
+  busyRoutineUuid.value = routine.uuid
   try {
     await memberMealRoutineService.remove(routine)
     routines.value = routines.value.filter((candidate) => candidate.uuid !== routine.uuid)
+    notifyChanged()
+    focusAfterMutation()
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Suppression impossible.'
+  } finally {
+    busyRoutineUuid.value = null
   }
 }
 
 const restoreOccurrence = async (routine: MemberMealRoutine, occurrenceDate: string): Promise<void> => {
   error.value = null
+  busyRoutineUuid.value = routine.uuid
   try {
     const restoredRoutine = await memberMealRoutineService.restoreOccurrence(routine, occurrenceDate)
     upsertRoutine(restoredRoutine)
+    notifyChanged()
+    focusAfterMutation(restoredRoutine.uuid)
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Restauration impossible.'
+  } finally {
+    busyRoutineUuid.value = null
   }
 }
 
 const toggleDay = (day: DayOfWeek): void => {
+  everyPresence.value = false
   form.days_of_week = form.days_of_week.includes(day)
     ? form.days_of_week.filter((candidate) => candidate !== day)
     : [...form.days_of_week, day]
+}
+
+const selectEveryPresence = (): void => {
+  everyPresence.value = true
+  form.days_of_week = []
+}
+
+const selectFixedDays = (): void => {
+  everyPresence.value = false
+}
+
+const routineFrequencyLabel = (routine: MemberMealRoutine): string => {
+  if (!routine.days_of_week.length) return `À chaque présence · ${routine.repetitions} fois par jour`
+  return `Jusqu’à ${routine.days_of_week.length * routine.repetitions} fois/semaine`
+}
+
+const requestClose = (): void => {
+  if (saving.value || busyRoutineUuid.value) return
+  emit('close')
 }
 
 const removeIngredient = (index: number): void => {
@@ -299,7 +364,7 @@ const handleSheetKeydown = (event: KeyboardEvent): void => {
   if (event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
-    emit('close')
+    requestClose()
     return
   }
   if (event.key !== 'Tab') return
@@ -343,7 +408,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <div class="routine-sheet__backdrop" @click.self="emit('close')">
+    <div class="routine-sheet__backdrop" @click.self="requestClose">
       <section
         ref="sheetRef"
         class="routine-sheet"
@@ -378,8 +443,9 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="routine-sheet__close"
+            :disabled="saving || Boolean(busyRoutineUuid)"
             :aria-label="`Fermer les habitudes de ${member.name}`"
-            @click="emit('close')"
+            @click="requestClose"
           >
             ×
           </button>
@@ -432,6 +498,26 @@ onBeforeUnmount(() => {
 
             <fieldset class="routine-form__section">
               <legend>Jours concernés</legend>
+              <div class="routine-form__schedule-mode">
+                <label :class="{ 'is-selected': everyPresence }">
+                  <input
+                    type="radio"
+                    name="routine-schedule-mode"
+                    :checked="everyPresence"
+                    @change="selectEveryPresence"
+                  />
+                  À chaque présence
+                </label>
+                <label :class="{ 'is-selected': !everyPresence }">
+                  <input
+                    type="radio"
+                    name="routine-schedule-mode"
+                    :checked="!everyPresence"
+                    @change="selectFixedDays"
+                  />
+                  Certains jours
+                </label>
+              </div>
               <div class="routine-form__days">
                 <label
                   v-for="day in DAYS_OF_WEEK"
@@ -440,6 +526,7 @@ onBeforeUnmount(() => {
                 >
                   <input
                     type="checkbox"
+                    :disabled="everyPresence"
                     :checked="form.days_of_week.includes(day.value)"
                     @change="toggleDay(day.value)"
                   />
@@ -500,7 +587,7 @@ onBeforeUnmount(() => {
                   </div>
                   <label class="routine-form__field">
                     <span>Quantité <small>(facultative)</small></span>
-                    <input v-model="ingredient.quantity" type="number" min="0.01" step="any" placeholder="Ex. 250" />
+                    <input v-model="ingredient.quantity" type="number" step="any" placeholder="Ex. 250" />
                   </label>
                   <label class="routine-form__field">
                     <span>Unité</span>
@@ -522,7 +609,7 @@ onBeforeUnmount(() => {
 
             <p v-if="error" class="routine-sheet__error" role="alert">{{ error }}</p>
             <footer class="routine-form__actions">
-              <button type="button" :disabled="saving" @click="closeForm">Annuler</button>
+              <button type="button" :disabled="saving" @click="closeForm()">Annuler</button>
               <button type="submit" class="routine-sheet__primary" :disabled="saving">
                 {{ saving ? 'Enregistrement…' : 'Enregistrer l’habitude' }}
               </button>
@@ -535,7 +622,7 @@ onBeforeUnmount(() => {
           <p v-else-if="error" class="routine-sheet__error" role="alert">{{ error }}</p>
 
           <ul v-if="routines.length" class="routine-sheet__list">
-            <li v-for="routine in routines" :key="routine.uuid">
+            <li v-for="routine in routines" :key="routine.uuid" :data-routine-uuid="routine.uuid">
               <div class="routine-sheet__routine-main">
                 <div class="routine-sheet__routine-title">
                   <strong>{{ routine.label }}</strong>
@@ -543,7 +630,7 @@ onBeforeUnmount(() => {
                 </div>
                 <span>
                   {{ mealSlotLabel(routine.slot_code) }} · {{ sourceLabel(routine) }} ·
-                  {{ weeklyRoutineRepetitions(routine) }} fois/semaine
+                  {{ routineFrequencyLabel(routine) }}
                 </span>
                 <div v-if="routine.exceptions.length" class="routine-sheet__exceptions">
                   <span>Occurrences ignorées</span>
@@ -551,14 +638,15 @@ onBeforeUnmount(() => {
                     v-for="exception in routine.exceptions"
                     :key="exception.uuid"
                     type="button"
+                    :disabled="busyRoutineUuid === routine.uuid"
                     :title="`Réactiver l’occurrence du ${exception.occurrence_date}`"
                     @click="restoreOccurrence(routine, exception.occurrence_date)"
                   >{{ exception.occurrence_date }} · réactiver</button>
                 </div>
               </div>
               <div class="routine-sheet__routine-actions">
-                <button type="button" @click="openEdit(routine)">Modifier</button>
-                <button type="button" class="routine-sheet__danger" @click="remove(routine)">Supprimer</button>
+                <button type="button" :disabled="busyRoutineUuid === routine.uuid" @click="openEdit(routine)">Modifier</button>
+                <button type="button" class="routine-sheet__danger" :disabled="busyRoutineUuid === routine.uuid" @click="remove(routine)">Supprimer</button>
               </div>
             </li>
           </ul>
@@ -570,9 +658,10 @@ onBeforeUnmount(() => {
           </div>
 
           <button
+            ref="addButtonRef"
             type="button"
             class="routine-sheet__primary routine-sheet__add"
-            :disabled="loading"
+            :disabled="loading || Boolean(busyRoutineUuid)"
             @click="openCreate"
           >
             ＋ Nouvelle habitude
@@ -734,6 +823,11 @@ onBeforeUnmount(() => {
 .routine-form__days input { position: absolute; opacity: 0; pointer-events: none; }
 .routine-form__days label.is-selected { border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface)); color: var(--color-primary); }
 .routine-form__days label:has(input:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.routine-form__days label:has(input:disabled) { opacity: 0.45; cursor: not-allowed; }
+
+.routine-form__schedule-mode { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.routine-form__schedule-mode label { display: inline-flex; gap: 7px; align-items: center; min-height: 38px; padding: 7px 11px; border: 1px solid var(--color-border); border-radius: var(--radius-full); cursor: pointer; }
+.routine-form__schedule-mode label.is-selected { border-color: var(--color-primary); background: var(--color-accent-soft); color: var(--color-primary-dark); }
 
 .routine-form__source-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .routine-form__source-types label { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; align-items: start; padding: 13px; border: 1px solid var(--color-border); border-radius: var(--radius-md); cursor: pointer; }

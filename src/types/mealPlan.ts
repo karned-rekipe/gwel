@@ -27,8 +27,8 @@ export interface RecipePreparationProgress {
 export interface RecipeSnapshotIngredient {
   ingredient_uuid: string
   name: string
-  quantity: number
-  unit: string
+  quantity: number | null
+  unit: string | null
   season_months: number[]
   green_score?: number | null
   rayon?: string | null

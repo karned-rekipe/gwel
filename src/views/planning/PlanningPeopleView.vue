@@ -14,6 +14,7 @@ const preferencesStore = useTenantPreferencesStore()
 const showMemberModal = ref(false)
 const editingMember = ref<HouseholdMember | null>(null)
 const routineMember = ref<HouseholdMember | null>(null)
+const routineOpenError = ref<string | null>(null)
 const creatingMemberType = ref<MemberType>('resident')
 const residents = computed(() => membersStore.members.filter((member) => member.member_type === 'resident'))
 const recurringGuests = computed(() => membersStore.members.filter((member) => member.member_type === 'recurring_guest'))
@@ -29,7 +30,15 @@ const openEditMemberModal = (member: HouseholdMember): void => {
   showMemberModal.value = true
 }
 
-const openRoutines = (member: HouseholdMember): void => {
+const openRoutines = async (member: HouseholdMember): Promise<void> => {
+  routineOpenError.value = null
+  if (!preferencesStore.current || preferencesStore.loading) {
+    await preferencesStore.fetchPreferences()
+  }
+  if (preferencesStore.error || !preferencesStore.current) {
+    routineOpenError.value = preferencesStore.error ?? 'Chargement des moments du planning impossible.'
+    return
+  }
   routineMember.value = member
 }
 
@@ -54,6 +63,9 @@ onMounted(() => {
 
     <p v-if="membersStore.error" class="people-page__error">
       {{ membersStore.error }}
+    </p>
+    <p v-if="routineOpenError" class="people-page__error" role="alert">
+      {{ routineOpenError }}
     </p>
 
     <div v-if="!membersStore.loading" class="people-page__groups">

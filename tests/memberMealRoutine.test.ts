@@ -21,7 +21,7 @@ test('keeps generated occurrences explicit and locally skippable', async () => {
   const cell = await readFile(new URL('../src/components/planning/MealSlotCell.vue', import.meta.url), 'utf8')
 
   assert.match(cell, /Automatique/)
-  assert.match(cell, /skipOccurrence\(occurrence\.routine_uuid, occurrence\.occurrence_date\)/)
+  assert.match(cell, /skipOccurrence\([\s\S]*?occurrence\.routine_uuid,[\s\S]*?occurrence\.occurrence_date,[\s\S]*?occurrence\.slot_code/)
   assert.match(cell, /@click\.stop="skipRoutineOccurrence\(occurrence\)"/)
   assert.match(cell, /class="meal-slot__content"/)
   assert.match(cell, /@keydown\.enter\.stop/)
@@ -49,10 +49,14 @@ test('manages routines from each household member card', async () => {
   assert.match(panel, /isoDateFromDate\(new Date\(\)\)/)
   assert.match(panel, /const ingredientChanged = Boolean/)
   assert.match(panel, /form\.source_type === 'ingredients'[\s\S]*?form\.ingredients\.some/)
-  assert.match(panel, /:disabled="saving" @click="closeForm"/)
-  assert.match(panel, /:disabled="loading"[\s\S]*?@click="openCreate"/)
+  assert.match(panel, /:disabled="saving" @click="closeForm\(\)"/)
+  assert.match(panel, /:disabled="loading \|\| Boolean\(busyRoutineUuid\)"[\s\S]*?@click="openCreate"/)
   assert.match(panel, /handleSheetKeydown/)
   assert.match(panel, /label:has\(input:focus-visible\)/)
+  assert.match(panel, /À chaque présence/)
+  assert.match(panel, /recipe_servings_per_repetition: form\.source_type === 'recipe'/)
+  assert.match(panel, /notifyRoutineChanged\(\)/)
+  assert.doesNotMatch(panel, /min="0\.01"/)
 })
 
 test('keeps the existing planning grid mounted while refreshing a routine', async () => {
@@ -61,4 +65,42 @@ test('keeps the existing planning grid mounted while refreshing a routine', asyn
   assert.match(detail, /const hasRequestedPlan = computed/)
   assert.match(detail, /store\.loading && !hasRequestedPlan/)
   assert.match(detail, /@routine-changed="loadPlan"/)
+})
+
+test('keeps routine mutations ordered and refreshes the active planning view', async () => {
+  const [store, panel, service, people, list, daily, detail] = await Promise.all([
+    readFile(new URL('../src/stores/mealPlanStore.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/planning/MemberMealRoutinePanel.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/services/memberMealRoutineService.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/views/planning/PlanningPeopleView.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/views/planning/PlanningListView.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/views/planning/DailyMenuView.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/views/planning/PlanningDetailView.vue', import.meta.url), 'utf8'),
+  ])
+
+  assert.match(store, /const serial = \+\+viewFetchSerial/)
+  assert.match(store, /serial === viewFetchSerial/)
+  assert.match(store, /routineRevision/)
+  assert.match(panel, /requestClose/)
+  assert.match(panel, /focusAfterMutation/)
+  assert.match(panel, /busyRoutineUuid === routine\.uuid/)
+  assert.match(service, /current\.payload\.slot_code !== occurrenceSlotCode/)
+  assert.match(people, /await preferencesStore\.fetchPreferences\(\)/)
+  for (const view of [list, daily, detail]) {
+    assert.match(view, /watch\(\(\) => store\.routineRevision/)
+  }
+})
+
+test('shows routine provenance and warnings even when source plans are unavailable', async () => {
+  const [shopping, projection] = await Promise.all([
+    readFile(new URL('../src/views/ShoppingView.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/planning/ShoppingProjectionPanel.vue', import.meta.url), 'utf8'),
+  ])
+
+  assert.match(shopping, /factor: line\.unit_quantity !== null/)
+  assert.match(shopping, /warning\.member_id \?\? 'member'/)
+  assert.match(shopping, /v-if="sourceDetailsError"/)
+  assert.match(shopping, /v-if="selectedSourceBreakdown\.length"/)
+  assert.match(projection, /Alertes de projection/)
+  assert.match(projection, /candidate\.source_type === 'member_routine'/)
 })

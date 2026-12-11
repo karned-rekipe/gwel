@@ -6,7 +6,7 @@ import { mealPlannerService } from '@/services/mealPlannerService'
 import { shoppingService } from '@/services/shoppingService'
 import { useHouseholdMembersStore } from '@/stores/householdMembersStore'
 import type { MealItem, MealPlanRead, MealSlot } from '@/types/mealPlan'
-import type { ShoppingItem, ShoppingItemPatch, ShoppingList, ShoppingSourceLine, Supplier } from '@/types/shopping'
+import type { ShoppingItem, ShoppingItemPatch, ShoppingList, ShoppingSourceLine, ShoppingWarning, Supplier } from '@/types/shopping'
 import { isoDateFromDate } from '@/utils/localDate'
 import { formatFrenchDecimal } from '@/utils/numberFormat'
 
@@ -39,6 +39,7 @@ interface SourceBreakdownLine {
   sourceLabel: string
   headcount: number | null
   baseQuantity: number | null
+  factor: number
 }
 
 const INITIAL_LIST_BATCH_SIZE = 10
@@ -253,6 +254,12 @@ const selectedSourceBreakdown = computed<SourceBreakdownLine[]>(() => {
       headcount,
       baseQuantity: line.unit_quantity
         ?? (line.scale_factor > 0 ? line.scaled_quantity / line.scale_factor : null),
+      factor: line.unit_quantity !== null
+        && line.unit_quantity !== undefined
+        && line.occurrence_count !== null
+        && line.occurrence_count !== undefined
+        ? line.occurrence_count
+        : line.scale_factor,
     }
   })
 })
@@ -329,14 +336,34 @@ const formatAmount = (value: number | null | undefined, unit: string | null | un
   return `${formatFrenchDecimal(value, 1)}${unit ? ` ${unit}` : ''}`
 }
 
-const warningLabel = (code: string, details: string | null | undefined): string => {
-  if (code === 'unit_mismatch') {
+const routineLabelForWarning = (warning: ShoppingWarning): string | null => {
+  if (!warning.routine_uuid) return null
+  for (const item of current.value?.items ?? []) {
+    const line = item.lines.find((candidate) => candidate.routine_uuid === warning.routine_uuid)
+    if (line) return line.routine_label || warning.routine_uuid
+  }
+  return warning.routine_uuid
+}
+
+const warningLabel = (warning: ShoppingWarning): string => {
+  const details = warning.details
+  if (warning.code === 'unit_mismatch') {
     return `Conversion à vérifier${details ? ` · ${details.split(' vs ').join(' / ')}` : ''}`
   }
-  if (code === 'empty_projection') return 'Aucun ingrédient trouvé pour cette période'
-  if (code === 'missing_quantity') return `Quantité d’habitude à vérifier${details ? ` · ${details}` : ''}`
-  if (code === 'missing_unit') return `Unité d’habitude à vérifier${details ? ` · ${details}` : ''}`
-  return `${code}${details ? ` · ${details}` : ''}`
+  if (warning.code === 'empty_projection') return 'Aucun ingrédient trouvé pour cette période'
+  if (warning.code === 'missing_quantity' || warning.code === 'missing_unit') {
+    const subject = warning.code === 'missing_quantity' ? 'Quantité' : 'Unité'
+    const ingredient = current.value?.items.find(
+      (item) => item.ingredient_uuid === warning.ingredient_uuid,
+    )?.name ?? warning.ingredient_uuid ?? 'Ingrédient'
+    const member = householdMembersStore.members.find(
+      (candidate) => candidate.uuid === warning.member_id,
+    )?.name ?? warning.member_id
+    const routine = routineLabelForWarning(warning)
+    const context = [ingredient, member, routine].filter(Boolean).join(' · ')
+    return `${subject} d’habitude à vérifier${context ? ` · ${context}` : ''}${details ? ` · ${details}` : ''}`
+  }
+  return `${warning.code}${details ? ` · ${details}` : ''}`
 }
 
 const formatSourceDate = (value: string | null | undefined): string => {
@@ -941,9 +968,12 @@ onMounted(async () => {
         </header>
 
         <ul v-if="current.warnings.length" class="shopping-page__warnings">
-          <li v-for="warning in current.warnings" :key="`${warning.code}-${warning.ingredient_uuid ?? 'global'}`">
+          <li
+            v-for="warning in current.warnings"
+            :key="`${warning.code}-${warning.ingredient_uuid ?? 'global'}-${warning.member_id ?? 'member'}-${warning.routine_uuid ?? 'routine'}`"
+          >
             <span aria-hidden="true">!</span>
-            {{ warningLabel(String(warning.code), warning.details) }}
+            {{ warningLabel(warning) }}
           </li>
         </ul>
 
@@ -1087,12 +1117,12 @@ onMounted(async () => {
         </header>
 
         <p v-if="loadingSourceDetails" class="shopping-page__muted">Chargement des sources…</p>
-        <p v-else-if="sourceDetailsError" class="shopping-page__error">{{ sourceDetailsError }}</p>
-        <p v-else-if="selectedSourceBreakdown.length === 0" class="shopping-page__muted">
+        <p v-if="sourceDetailsError" class="shopping-page__error">{{ sourceDetailsError }}</p>
+        <p v-if="!loadingSourceDetails && selectedSourceBreakdown.length === 0" class="shopping-page__muted">
           Aucune source détaillée enregistrée pour cet ingrédient.
         </p>
 
-        <div v-else class="shopping-source-table" role="table" aria-label="Ventilation des quantités">
+        <div v-if="selectedSourceBreakdown.length" class="shopping-source-table" role="table" aria-label="Ventilation des quantités">
           <div class="shopping-source-table__row shopping-source-table__row--header" role="row">
             <span role="columnheader">Jour</span>
             <span role="columnheader">Repas</span>
@@ -1108,7 +1138,7 @@ onMounted(async () => {
             <span role="cell">{{ entry.headcount ?? '—' }}</span>
             <span role="cell" class="shopping-source-table__source">{{ entry.sourceLabel }}</span>
             <span role="cell">{{ formatAmount(entry.baseQuantity, entry.line.unit) }}</span>
-            <span role="cell">x{{ formatFrenchDecimal(entry.line.scale_factor, 2) }}</span>
+            <span role="cell">x{{ formatFrenchDecimal(entry.factor, 2) }}</span>
             <strong role="cell">{{ formatAmount(entry.line.scaled_quantity, entry.line.unit) }}</strong>
           </div>
           <div class="shopping-source-table__row shopping-source-table__row--total" role="row">

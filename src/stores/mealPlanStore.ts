@@ -36,8 +36,10 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
   const currentEtag = ref<string | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
+  const routineRevision = ref(0)
   let calendarPatchQueue: Promise<void> = Promise.resolve()
   let calendarMutationSerial = 0
+  let viewFetchSerial = 0
 
   const isReadonly = computed(() => current.value?.status === 'done' || current.value?.status === 'abandoned')
 
@@ -56,36 +58,48 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
   }
 
   async function fetchOne(uuid: string): Promise<void> {
+    const serial = ++viewFetchSerial
     loading.value = true
     error.value = null
     try {
       const { payload, etag } = await mealPlannerService.get(uuid)
-      current.value = payload.data ?? null
-      currentEtag.value = etag
+      if (serial === viewFetchSerial) {
+        current.value = payload.data ?? null
+        currentEtag.value = etag
+      }
     } catch (err) {
-      error.value = messageFrom(err)
+      if (serial === viewFetchSerial) error.value = messageFrom(err)
     } finally {
-      loading.value = false
+      if (serial === viewFetchSerial) loading.value = false
     }
   }
 
   async function fetchCalendar(params: MealCalendarParams = {}): Promise<void> {
+    const serial = ++viewFetchSerial
     loading.value = true
     error.value = null
     try {
       const { payload, etag } = await mealPlannerService.calendar(params)
-      current.value = payload.data ?? null
-      currentEtag.value = etag
+      if (serial === viewFetchSerial) {
+        current.value = payload.data ?? null
+        currentEtag.value = etag
+      }
     } catch (err) {
       if (isNotFoundError(err)) {
-        current.value = emptyCalendarPlan(params)
-        currentEtag.value = null
+        if (serial === viewFetchSerial) {
+          current.value = emptyCalendarPlan(params)
+          currentEtag.value = null
+        }
         return
       }
-      error.value = messageFrom(err)
+      if (serial === viewFetchSerial) error.value = messageFrom(err)
     } finally {
-      loading.value = false
+      if (serial === viewFetchSerial) loading.value = false
     }
+  }
+
+  function notifyRoutineChanged(): void {
+    routineRevision.value += 1
   }
 
   async function create(input: MealPlanCreate): Promise<MealPlanRead> {
@@ -234,10 +248,12 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
     currentEtag,
     loading,
     error,
+    routineRevision,
     isReadonly,
     fetchList,
     fetchOne,
     fetchCalendar,
+    notifyRoutineChanged,
     create,
     applyPatch,
     applyCalendarPatch,

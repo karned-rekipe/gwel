@@ -1,7 +1,24 @@
 <script setup lang="ts">
+import type { HouseholdMember } from '@/types/householdMember'
 import type { ShoppingProjection } from '@/types/mealPlan'
 
-defineProps<{ projection: ShoppingProjection | null; loading?: boolean }>()
+const props = defineProps<{
+  projection: ShoppingProjection | null
+  loading?: boolean
+  householdMembers?: HouseholdMember[]
+}>()
+
+const memberLabel = (memberId: string | null | undefined): string => {
+  if (!memberId) return 'Membre non renseigné'
+  return props.householdMembers?.find((member) => member.uuid === memberId)?.name ?? memberId
+}
+
+const warningLabel = (warning: ShoppingProjection['warnings'][number]): string => {
+  if (warning.code === 'missing_quantity') return 'Quantité à vérifier'
+  if (warning.code === 'missing_unit') return 'Unité à vérifier'
+  if (warning.code === 'unit_mismatch') return 'Unités incompatibles'
+  return warning.code
+}
 </script>
 
 <template>
@@ -17,10 +34,32 @@ defineProps<{ projection: ShoppingProjection | null; loading?: boolean }>()
       </dl>
       <ul class="projection-panel__list">
         <li v-for="item in projection.ingredients" :key="`${item.ingredient_uuid}-${item.aggregated.unit}`">
-          <span>{{ item.name || item.ingredient_uuid }}</span>
+          <div>
+            <span>{{ item.name || item.ingredient_uuid }}</span>
+            <small
+              v-for="line in item.lines.filter((candidate) => candidate.source_type === 'member_routine')"
+              :key="line.occurrence_uuid ?? `${line.routine_uuid}-${line.member_id}-${line.slot_date}`"
+            >
+              {{ line.routine_label || line.routine_uuid || 'Habitude' }} · {{ memberLabel(line.member_id) }}
+            </small>
+          </div>
           <strong>{{ Number(item.aggregated.quantity.toFixed(2)) }} {{ item.aggregated.unit }}</strong>
         </li>
       </ul>
+      <section v-if="projection.warnings.length" class="projection-panel__warnings" aria-label="Alertes de projection">
+        <h3>À vérifier</h3>
+        <ul>
+          <li
+            v-for="warning in projection.warnings"
+            :key="`${warning.code}-${warning.ingredient_uuid ?? 'global'}-${warning.member_id ?? 'member'}-${warning.routine_uuid ?? 'routine'}`"
+          >
+            <strong>{{ warningLabel(warning) }}</strong>
+            <span v-if="warning.member_id">{{ memberLabel(warning.member_id) }}</span>
+            <span v-if="warning.routine_uuid">{{ warning.routine_uuid }}</span>
+            <small v-if="warning.details">{{ warning.details }}</small>
+          </li>
+        </ul>
+      </section>
     </template>
   </aside>
 </template>
@@ -82,5 +121,38 @@ defineProps<{ projection: ShoppingProjection | null; loading?: boolean }>()
   gap: 12px;
   border-bottom: 1px solid var(--color-border);
   padding-bottom: 8px;
+}
+
+.projection-panel__list li > div,
+.projection-panel__warnings li {
+  display: grid;
+  gap: 3px;
+}
+
+.projection-panel__list small,
+.projection-panel__warnings span,
+.projection-panel__warnings small {
+  color: var(--color-text-secondary);
+  font-size: 0.76rem;
+}
+
+.projection-panel__warnings {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--color-danger) 24%, var(--color-border));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-danger) 6%, var(--color-surface));
+}
+
+.projection-panel__warnings h3,
+.projection-panel__warnings ul {
+  margin: 0;
+}
+
+.projection-panel__warnings ul {
+  display: grid;
+  gap: 8px;
+  padding-left: 18px;
 }
 </style>

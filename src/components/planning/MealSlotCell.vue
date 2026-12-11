@@ -156,7 +156,11 @@ const skipRoutineOccurrence = async (occurrence: MemberRoutineOccurrence): Promi
   routineError.value = null
   skippingRoutineUuid.value = occurrence.routine_uuid
   try {
-    await memberMealRoutineService.skipOccurrence(occurrence.routine_uuid, occurrence.occurrence_date)
+    await memberMealRoutineService.skipOccurrence(
+      occurrence.routine_uuid,
+      occurrence.occurrence_date,
+      occurrence.slot_code,
+    )
     emit('routineChanged')
   } catch (err) {
     routineError.value = err instanceof Error ? err.message : 'Impossible d’ignorer cette occurrence.'
@@ -581,12 +585,6 @@ const addNote = (): void => {
       'meal-slot--with-indicators': hasSlotIndicators,
       'meal-slot--without-label': showMealLabel === false,
     }"
-    :role="readonly || expanded ? undefined : 'button'"
-    :tabindex="readonly || expanded ? undefined : 0"
-    :aria-label="readonly || expanded ? undefined : `Modifier ${mealLabel} du ${slot.date}`"
-    @click="!expanded && openEditorModal()"
-    @keydown.enter="!expanded && openEditorModal()"
-    @keydown.space.prevent="!expanded && openEditorModal()"
   >
     <header v-if="showMealLabel !== false" class="meal-slot__header">
       <strong>{{ mealLabel }}</strong>
@@ -693,6 +691,17 @@ const addNote = (): void => {
     </div>
 
     <div v-else-if="!collapsed && slotHeadcount" class="meal-slot__empty-state"></div>
+
+    <button
+      v-if="!readonly && !expanded"
+      type="button"
+      class="meal-slot__edit-trigger"
+      :aria-label="`Modifier ${mealLabel} du ${slot.date}`"
+      title="Modifier le repas"
+      @click="openEditorModal()"
+    >
+      <span aria-hidden="true">✎</span>
+    </button>
 
     <Teleport to="body">
       <div v-if="isModalOpen" class="meal-slot-modal" @click.self="closeModal" @keydown.esc="closeModal">
@@ -1030,7 +1039,29 @@ const addNote = (): void => {
 }
 
 .meal-slot--editable {
+  cursor: default;
+}
+
+.meal-slot__edit-trigger {
+  justify-self: start;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 0;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.78rem;
   cursor: pointer;
+}
+
+.meal-slot__edit-trigger:hover,
+.meal-slot__edit-trigger:focus-visible {
+  border-color: var(--color-primary);
+  color: var(--color-primary-dark);
 }
 
 .meal-slot--expanded {

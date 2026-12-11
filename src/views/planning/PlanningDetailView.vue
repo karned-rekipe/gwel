@@ -78,6 +78,12 @@ watch(() => props.uuid, () => {
   }
 })
 
+watch(() => store.routineRevision, () => {
+  if (membersLoaded.value && membersStore.members.length && !membersStore.error) {
+    void loadPlan()
+  }
+})
+
 onMounted(() => {
   void (async () => {
     await membersStore.fetchMembers()
@@ -127,7 +133,11 @@ onMounted(() => {
           @patch="applyPatch"
           @routine-changed="loadPlan"
         />
-        <ShoppingProjectionPanel :projection="projection" :loading="projectionLoading" />
+        <ShoppingProjectionPanel
+          :projection="projection"
+          :loading="projectionLoading"
+          :household-members="membersStore.members"
+        />
       </section>
     </template>
   </main>

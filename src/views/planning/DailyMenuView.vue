@@ -108,6 +108,12 @@ const loadCalendar = async (): Promise<void> => {
   await store.fetchCalendar(calendarParams.value)
 }
 
+watch(() => store.routineRevision, () => {
+  if (membersLoaded.value && membersStore.members.length && !membersStore.error) {
+    void loadCalendar()
+  }
+})
+
 const applyPatch = async (operations: SlotPatchOperation[]): Promise<void> => {
   actionError.value = null
   try {

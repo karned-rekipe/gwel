@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { mealPlannerService, type MealCalendarParams } from '@/services/mealPlannerService'
 import { isNotFoundError } from '@/services/http'
 import type { MealItem, MealItemPayload, MealPlanCreate, MealPlanRead, MealPlanStatus, MealPlanSummary, MealSlot, SlotPatchOperation } from '@/types/mealPlan'
+import { createAsyncQueue } from '@/utils/asyncQueue'
 import { createClientUuid } from '@/utils/clientUuid'
 
 const messageFrom = (err: unknown): string => (err instanceof Error ? err.message : 'Action impossible.')
@@ -37,7 +38,7 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
   const loading = ref(false)
   const error = ref<string | null>(null)
   const routineRevision = ref(0)
-  let calendarPatchQueue: Promise<void> = Promise.resolve()
+  const enqueueCurrentRequest = createAsyncQueue()
   let calendarMutationSerial = 0
   let viewFetchSerial = 0
   let currentOperationSerial = 0
@@ -77,7 +78,7 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
     loading.value = true
     error.value = null
     try {
-      const { payload, etag } = await mealPlannerService.get(uuid)
+      const { payload, etag } = await enqueueCurrentRequest(() => mealPlannerService.get(uuid))
       if (serial === viewFetchSerial) {
         replaceCurrent(stateSerial, payload.data ?? null, etag)
       }
@@ -94,7 +95,7 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
     loading.value = true
     error.value = null
     try {
-      const { payload, etag } = await mealPlannerService.calendar(params)
+      const { payload, etag } = await enqueueCurrentRequest(() => mealPlannerService.calendar(params))
       if (serial === viewFetchSerial) {
         replaceCurrent(stateSerial, payload.data ?? null, etag)
       }
@@ -117,7 +118,8 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
 
   async function create(input: MealPlanCreate): Promise<MealPlanRead> {
     const stateSerial = ++currentOperationSerial
-    const { payload, etag } = await mealPlannerService.create(input, createClientUuid())
+    const idempotencyKey = createClientUuid()
+    const { payload, etag } = await enqueueCurrentRequest(() => mealPlannerService.create(input, idempotencyKey))
     if (!payload.data) throw new Error('Création impossible.')
     replaceCurrent(stateSerial, payload.data, etag)
     return payload.data
@@ -126,9 +128,13 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
   async function applyPatch(operations: SlotPatchOperation[]): Promise<void> {
     if (!current.value || !currentEtag.value) throw new Error('Aucun plan chargé.')
     const stateSerial = ++currentOperationSerial
-    const planUuid = current.value.uuid
-    const etagBeforePatch = currentEtag.value
-    const { payload, etag } = await mealPlannerService.patch(planUuid, etagBeforePatch, operations)
+    const targetPlanUuid = current.value.uuid
+    const { payload, etag } = await enqueueCurrentRequest(() => {
+      if (current.value?.uuid !== targetPlanUuid || !currentEtag.value) {
+        throw new Error('Le plan affiché a changé. Recharge-le avant de modifier ce repas.')
+      }
+      return mealPlannerService.patch(targetPlanUuid, currentEtag.value, operations)
+    })
     replaceCurrent(stateSerial, payload.data ?? current.value, etag)
   }
 
@@ -219,13 +225,12 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
     currentStateSerial = stateSerial
     applyOptimisticCalendarPatch(operations)
 
-    const request = calendarPatchQueue.then(async () => {
+    const request = enqueueCurrentRequest(async () => {
       const { payload, etag } = await mealPlannerService.patchCalendar(operations, params)
       if (serial === calendarMutationSerial && stateSerial === currentStateSerial) {
         replaceCurrent(stateSerial, payload.data ?? current.value, etag)
       }
     })
-    calendarPatchQueue = request.catch(() => undefined)
     try {
       await request
     } catch (err) {
@@ -239,27 +244,39 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
   async function transition(target: MealPlanStatus): Promise<void> {
     if (!current.value || !currentEtag.value) throw new Error('Aucun plan chargé.')
     const stateSerial = ++currentOperationSerial
-    const planUuid = current.value.uuid
-    const etagBeforeTransition = currentEtag.value
-    const { payload, etag } = await mealPlannerService.transition(planUuid, etagBeforeTransition, target)
+    const targetPlanUuid = current.value.uuid
+    const { payload, etag } = await enqueueCurrentRequest(() => {
+      if (current.value?.uuid !== targetPlanUuid || !currentEtag.value) {
+        throw new Error('Le plan affiché a changé. Recharge-le avant de modifier son statut.')
+      }
+      return mealPlannerService.transition(targetPlanUuid, currentEtag.value, target)
+    })
     replaceCurrent(stateSerial, payload.data ?? current.value, etag)
   }
 
   async function refreshSnapshots(items: { slot_date: string; slot_code: string; item_uuid: string }[]): Promise<void> {
     if (!current.value || !currentEtag.value) throw new Error('Aucun plan chargé.')
     const stateSerial = ++currentOperationSerial
-    const planUuid = current.value.uuid
-    const etagBeforeRefresh = currentEtag.value
-    const { payload, etag } = await mealPlannerService.refreshSnapshots(planUuid, etagBeforeRefresh, items)
+    const targetPlanUuid = current.value.uuid
+    const { payload, etag } = await enqueueCurrentRequest(() => {
+      if (current.value?.uuid !== targetPlanUuid || !currentEtag.value) {
+        throw new Error('Le plan affiché a changé. Recharge-le avant de rafraîchir les recettes.')
+      }
+      return mealPlannerService.refreshSnapshots(targetPlanUuid, currentEtag.value, items)
+    })
     replaceCurrent(stateSerial, payload.data ?? current.value, etag)
   }
 
   async function removeCurrent(): Promise<void> {
     if (!current.value || !currentEtag.value) throw new Error('Aucun plan chargé.')
     const stateSerial = ++currentOperationSerial
-    const planUuid = current.value.uuid
-    const etagBeforeRemove = currentEtag.value
-    await mealPlannerService.remove(planUuid, etagBeforeRemove)
+    const targetPlanUuid = current.value.uuid
+    await enqueueCurrentRequest(() => {
+      if (current.value?.uuid !== targetPlanUuid || !currentEtag.value) {
+        throw new Error('Le plan affiché a changé. Recharge-le avant de le supprimer.')
+      }
+      return mealPlannerService.remove(targetPlanUuid, currentEtag.value)
+    })
     replaceCurrent(stateSerial, null, null)
   }
 

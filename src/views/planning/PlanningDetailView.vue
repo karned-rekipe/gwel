@@ -6,6 +6,7 @@ import PlanningMembersRequired from '@/components/planning/PlanningMembersRequir
 import PlanStatusBadge from '@/components/planning/PlanStatusBadge.vue'
 import PlanTransitionMenu from '@/components/planning/PlanTransitionMenu.vue'
 import ShoppingProjectionPanel from '@/components/planning/ShoppingProjectionPanel.vue'
+import { collectPlanIngredientNames } from '@/components/planning/shoppingProjection'
 import { mealPlannerService } from '@/services/mealPlannerService'
 import { useMealPlanStore } from '@/stores/mealPlanStore'
 import { useHouseholdMembersStore } from '@/stores/householdMembersStore'
@@ -20,19 +21,33 @@ const membersLoaded = ref(false)
 const projection = ref<ShoppingProjection | null>(null)
 const projectionLoading = ref(false)
 const actionError = ref<string | null>(null)
+let projectionFetchSerial = 0
 
 const plan = computed(() => store.current)
+const hasRequestedPlan = computed(() => plan.value?.uuid === props.uuid)
 const canDelete = computed(() => plan.value?.status === 'draft' || plan.value?.status === 'abandoned')
+const projectionIngredientNames = computed(() => collectPlanIngredientNames(plan.value))
 
 const loadProjection = async (): Promise<void> => {
-  if (!plan.value) return
+  const planUuid = plan.value?.uuid
+  const serial = ++projectionFetchSerial
+  if (!planUuid) {
+    projection.value = null
+    projectionLoading.value = false
+    return
+  }
   projectionLoading.value = true
   try {
-    projection.value = await mealPlannerService.shoppingProjection(plan.value.uuid)
+    const nextProjection = await mealPlannerService.shoppingProjection(planUuid)
+    if (serial === projectionFetchSerial && plan.value?.uuid === planUuid) {
+      projection.value = nextProjection
+    }
   } catch {
-    projection.value = null
+    if (serial === projectionFetchSerial && plan.value?.uuid === planUuid) {
+      projection.value = null
+    }
   } finally {
-    projectionLoading.value = false
+    if (serial === projectionFetchSerial) projectionLoading.value = false
   }
 }
 
@@ -77,6 +92,12 @@ watch(() => props.uuid, () => {
   }
 })
 
+watch(() => store.routineRevision, () => {
+  if (membersLoaded.value && membersStore.members.length && !membersStore.error) {
+    void loadPlan()
+  }
+})
+
 onMounted(() => {
   void (async () => {
     await membersStore.fetchMembers()
@@ -93,12 +114,12 @@ onMounted(() => {
     <RouterLink :to="{ name: 'planning-list' }" class="planning-detail__back">Retour aux plans</RouterLink>
 
     <p v-if="membersStore.error" class="planning-detail__error">{{ membersStore.error }}</p>
-    <p v-if="store.loading || !membersLoaded" class="planning-detail__muted">Chargement…</p>
+    <p v-if="!membersLoaded || (store.loading && !hasRequestedPlan)" class="planning-detail__muted">Chargement…</p>
     <PlanningMembersRequired
       v-else-if="!membersStore.error && !membersStore.members.length"
     />
     <p v-else-if="store.error" class="planning-detail__error">{{ store.error }}</p>
-    <template v-else-if="plan">
+    <template v-else-if="plan && hasRequestedPlan">
       <header class="planning-detail__header">
         <div>
           <div class="planning-detail__title-line">
@@ -124,8 +145,14 @@ onMounted(() => {
           :household-members="membersStore.members"
           :uses-named-members="true"
           @patch="applyPatch"
+          @routine-changed="loadPlan"
         />
-        <ShoppingProjectionPanel :projection="projection" :loading="projectionLoading" />
+        <ShoppingProjectionPanel
+          :projection="projection"
+          :loading="projectionLoading"
+          :household-members="membersStore.members"
+          :ingredient-names="projectionIngredientNames"
+        />
       </section>
     </template>
   </main>

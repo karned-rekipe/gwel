@@ -18,6 +18,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (event: 'patch', operations: SlotPatchOperation[]): void
   (event: 'extend-period', side: 'before' | 'after'): void
+  (event: 'routineChanged'): void
 }>()
 
 const scroller = ref<HTMLElement | null>(null)
@@ -155,6 +156,7 @@ const emptySlot = (date: string, slotCode: string): MealSlot => ({
   headcount_source: null,
   member_ids: [],
   items: [],
+  routine_occurrences: [],
 })
 
 const mealSlotLabel = (slotCode: string): string => props.mealLabels?.[slotCode] ?? formatMealLabel(slotCode)
@@ -308,6 +310,7 @@ onMounted(() => {
               :uses-named-members="usesNamedMembers"
               :available-slot-rows="availableSlotRows"
               @patch="emit('patch', $event)"
+              @routine-changed="emit('routineChanged')"
             />
           </div>
         </template>

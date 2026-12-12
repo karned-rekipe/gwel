@@ -12,12 +12,23 @@ export interface ShoppingSourceLine {
   unit: string
   scale_factor: number
   headcount?: number | null
+  routine_uuid?: string | null
+  routine_label?: string | null
+  occurrence_uuid?: string | null
+  member_id?: string | null
+  source_food_type?: string | null
+  recipe_uuid?: string | null
+  unit_quantity?: number | null
+  occurrence_count?: number | null
 }
 
 export interface ShoppingWarning {
   code: string
   ingredient_uuid?: string | null
   details?: string | null
+  status?: string | null
+  routine_uuid?: string | null
+  member_id?: string | null
 }
 
 export interface ShoppingItem {

@@ -100,12 +100,19 @@ const mealSlotFor = (slotCode: string): MealSlot => slotByCode.value.get(slotCod
   headcount_source: null,
   member_ids: [],
   items: [],
+  routine_occurrences: [],
 }
 
 const loadCalendar = async (): Promise<void> => {
   actionError.value = null
   await store.fetchCalendar(calendarParams.value)
 }
+
+watch(() => store.routineRevision, () => {
+  if (membersLoaded.value && membersStore.members.length && !membersStore.error) {
+    void loadCalendar()
+  }
+})
 
 const applyPatch = async (operations: SlotPatchOperation[]): Promise<void> => {
   actionError.value = null
@@ -260,6 +267,7 @@ onMounted(async () => {
               open-recipe-details
               @patch="applyPatch"
               @open-recipe="openRecipe"
+              @routine-changed="loadCalendar"
             />
           </div>
         </article>

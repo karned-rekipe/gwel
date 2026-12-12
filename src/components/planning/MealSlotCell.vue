@@ -7,6 +7,7 @@ import MealItemRow from '@/components/planning/MealItemRow.vue'
 import MemberSelector from '@/components/planning/MemberSelector.vue'
 import PlanningRecipePreviewModal from '@/components/planning/PlanningRecipePreviewModal.vue'
 import RecipePicker from '@/components/planning/RecipePicker.vue'
+import { memberMealRoutineService } from '@/services/memberMealRoutineService'
 import {
   mealSlotActions,
   type MealSlotAddMode,
@@ -17,6 +18,7 @@ import { useIngredientWishlistStore } from '@/stores/ingredientWishlistStore'
 import { useIngredientCatalogStore } from '@/stores/ingredientCatalogStore'
 import { useRecipeWishlistStore } from '@/stores/recipeWishlistStore'
 import type { HouseholdMember } from '@/types/householdMember'
+import type { MemberRoutineOccurrence } from '@/types/memberMealRoutine'
 import type { MealItem, MealItemPayload, MealPreparationOpenRequest, MealSlot, SlotPatchOperation } from '@/types/mealPlan'
 import type { Ingredient, Recipe } from '@/types/recipe'
 import { ingredientPlanningPortion } from '@/utils/ingredientPortion'
@@ -40,6 +42,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (event: 'patch', operations: SlotPatchOperation[]): void
   (event: 'openRecipe', request: MealPreparationOpenRequest): void
+  (event: 'routineChanged'): void
 }>()
 
 const fullDateFormatter = new Intl.DateTimeFormat('fr-FR', {
@@ -72,6 +75,8 @@ const previewRecipe = ref<{ uuid: string; name: string } | null>(null)
 const wishlist = useRecipeWishlistStore()
 const ingredientCatalog = useIngredientCatalogStore()
 const ingredientWishlist = useIngredientWishlistStore()
+const skippingRoutineUuid = ref<string | null>(null)
+const routineError = ref<string | null>(null)
 
 const mealLabel = computed(() => props.mealLabel ?? formatMealLabel(props.slot.slot_code))
 const plannedItemCount = computed(() => props.slot.items.length)
@@ -103,7 +108,10 @@ const attendanceLabel = computed(() => {
   if (!count) return 'Aucun convive'
   return `${count} convive${count > 1 ? 's' : ''}`
 })
-const hasSlotIndicators = computed(() => plannedItemCount.value > 0 || Boolean(slotHeadcount.value))
+const routineOccurrences = computed(() => props.slot.routine_occurrences ?? [])
+const hasSlotIndicators = computed(() => (
+  plannedItemCount.value > 0 || Boolean(slotHeadcount.value) || routineOccurrences.value.length > 0
+))
 const slotFullDateLabel = computed(() => fullDateFormatter.format(new Date(`${props.slot.date}T12:00:00`)))
 const hasNamedMemberSection = computed(() => Boolean(props.usesNamedMembers))
 const activeItem = computed(() => props.slot.items.find((item) => item.uuid === activeItemUuid.value) ?? null)
@@ -132,6 +140,37 @@ const modalSubviewTitle = computed(() => {
   if (activeAddMode.value === 'note') return 'Ajouter une note'
   return ''
 })
+
+const routineMemberName = (occurrence: MemberRoutineOccurrence): string => (
+  props.householdMembers?.find((member) => member.uuid === occurrence.member_id)?.name ?? 'Membre'
+)
+
+const routineSourceLabel = (occurrence: MemberRoutineOccurrence): string => {
+  if (occurrence.source_type === 'recipe') {
+    return occurrence.recipe_snapshot?.title ?? 'Recette'
+  }
+  if (occurrence.ingredients.length === 1) {
+    return occurrence.ingredients[0]?.name ?? '1 ingrédient'
+  }
+  return `${occurrence.ingredients.length} ingrédients`
+}
+
+const skipRoutineOccurrence = async (occurrence: MemberRoutineOccurrence): Promise<void> => {
+  routineError.value = null
+  skippingRoutineUuid.value = occurrence.routine_uuid
+  try {
+    await memberMealRoutineService.skipOccurrence(
+      occurrence.routine_uuid,
+      occurrence.occurrence_date,
+      occurrence.slot_code,
+    )
+    emit('routineChanged')
+  } catch (err) {
+    routineError.value = err instanceof Error ? err.message : 'Impossible d’ignorer cette occurrence.'
+  } finally {
+    skippingRoutineUuid.value = null
+  }
+}
 
 const isoFromDate = (value: Date): string => {
   const year = value.getFullYear()
@@ -540,19 +579,13 @@ const addNote = (): void => {
   <section
     class="meal-slot"
     :class="{
-      'meal-slot--empty': !slot.items.length && !collapsed && (!expanded || !slotHeadcount),
+      'meal-slot--empty': !slot.items.length && !routineOccurrences.length && !collapsed && (!expanded || !slotHeadcount),
       'meal-slot--collapsed': collapsed,
       'meal-slot--expanded': expanded,
       'meal-slot--editable': !readonly,
       'meal-slot--with-indicators': hasSlotIndicators,
       'meal-slot--without-label': showMealLabel === false,
     }"
-    :role="readonly || expanded ? undefined : 'button'"
-    :tabindex="readonly || expanded ? undefined : 0"
-    :aria-label="readonly || expanded ? undefined : `Modifier ${mealLabel} du ${slot.date}`"
-    @click="!expanded && openEditorModal()"
-    @keydown.enter="!expanded && openEditorModal()"
-    @keydown.space.prevent="!expanded && openEditorModal()"
   >
     <header v-if="showMealLabel !== false" class="meal-slot__header">
       <strong>{{ mealLabel }}</strong>
@@ -561,12 +594,16 @@ const addNote = (): void => {
     <div v-if="!expanded && hasSlotIndicators" class="meal-slot__indicators">
       <span
         class="meal-slot__planned-count"
-        :aria-label="plannedItemCount ? plannedItemLabel : undefined"
-        :aria-hidden="plannedItemCount ? undefined : true"
+        :aria-label="plannedItemCount ? plannedItemLabel : routineOccurrences.length ? `${routineOccurrences.length} habitude(s)` : undefined"
+        :aria-hidden="plannedItemCount || routineOccurrences.length ? undefined : true"
       >
         <template v-if="plannedItemCount">
           <span aria-hidden="true">🍽</span>
           {{ plannedItemCount }}
+        </template>
+        <template v-else-if="routineOccurrences.length">
+          <span aria-hidden="true">↻</span>
+          {{ routineOccurrences.length }}
         </template>
       </span>
       <HouseholdMemberAvatarStack
@@ -609,24 +646,63 @@ const addNote = (): void => {
       <span>{{ slotHeadcountLabel }}</span>
     </div>
 
-    <div v-if="!collapsed && slot.items.length" class="meal-slot__items">
-      <MealItemRow
-        v-for="item in slot.items"
-        :key="item.uuid"
-        :item="item"
-        :fallback-headcount="slotHeadcount"
-        :fallback-member-ids="slotResolvedMemberIds"
-        :household-members="householdMembers"
-        :uses-named-members="usesNamedMembers"
-        :slot-date="slot.date"
-        :slot-code="slot.slot_code"
-        :readonly="readonly"
-        :open-recipe-details="openRecipeDetails"
-        @open-recipe="emit('openRecipe', $event)"
-      />
+    <div v-if="!collapsed && (routineOccurrences.length || slot.items.length)" class="meal-slot__content">
+      <section v-if="routineOccurrences.length" class="meal-slot__routines" aria-label="Habitudes automatiques">
+        <article v-for="occurrence in routineOccurrences" :key="occurrence.uuid">
+          <span class="meal-slot__routine-icon" aria-hidden="true">↻</span>
+          <div>
+            <strong>{{ occurrence.label }}</strong>
+            <span>
+              {{ routineMemberName(occurrence) }} · {{ routineSourceLabel(occurrence) }} ·
+              {{ occurrence.repetitions }} fois
+            </span>
+          </div>
+          <span class="meal-slot__automatic">Automatique</span>
+          <button
+            v-if="!readonly"
+            type="button"
+            :disabled="skippingRoutineUuid === occurrence.routine_uuid"
+            :aria-label="`Ignorer ${occurrence.label} le ${occurrence.occurrence_date}`"
+            @click.stop="skipRoutineOccurrence(occurrence)"
+            @keydown.enter.stop
+            @keydown.space.stop
+          >
+            Ignorer
+          </button>
+        </article>
+        <p v-if="routineError" class="meal-slot__routine-error">{{ routineError }}</p>
+      </section>
+
+      <div v-if="slot.items.length" class="meal-slot__items">
+        <MealItemRow
+          v-for="item in slot.items"
+          :key="item.uuid"
+          :item="item"
+          :fallback-headcount="slotHeadcount"
+          :fallback-member-ids="slotResolvedMemberIds"
+          :household-members="householdMembers"
+          :uses-named-members="usesNamedMembers"
+          :slot-date="slot.date"
+          :slot-code="slot.slot_code"
+          :readonly="readonly"
+          :open-recipe-details="openRecipeDetails"
+          @open-recipe="emit('openRecipe', $event)"
+        />
+      </div>
     </div>
 
     <div v-else-if="!collapsed && slotHeadcount" class="meal-slot__empty-state"></div>
+
+    <button
+      v-if="!readonly && !expanded"
+      type="button"
+      class="meal-slot__edit-trigger"
+      :aria-label="`Modifier ${mealLabel} du ${slot.date}`"
+      title="Modifier le repas"
+      @click="openEditorModal()"
+    >
+      <span aria-hidden="true">✎</span>
+    </button>
 
     <Teleport to="body">
       <div v-if="isModalOpen" class="meal-slot-modal" @click.self="closeModal" @keydown.esc="closeModal">
@@ -964,7 +1040,29 @@ const addNote = (): void => {
 }
 
 .meal-slot--editable {
+  cursor: default;
+}
+
+.meal-slot__edit-trigger {
+  justify-self: start;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 0;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.78rem;
   cursor: pointer;
+}
+
+.meal-slot__edit-trigger:hover,
+.meal-slot__edit-trigger:focus-visible {
+  border-color: var(--color-primary);
+  color: var(--color-primary-dark);
 }
 
 .meal-slot--expanded {
@@ -1010,17 +1108,12 @@ const addNote = (): void => {
   cursor: pointer;
 }
 
-.meal-slot__items {
-  --meal-card-min-width: 128px;
-  --meal-card-min-height: 152px;
-
+.meal-slot__content {
   min-height: 0;
   max-height: 100%;
   display: grid;
-  grid-template-columns: repeat(2, minmax(var(--meal-card-min-width), 1fr));
-  grid-auto-rows: minmax(var(--meal-card-min-height), auto);
   align-content: start;
-  gap: 6px;
+  gap: 7px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior-x: auto;
@@ -1028,11 +1121,104 @@ const addNote = (): void => {
   scrollbar-gutter: stable;
 }
 
+.meal-slot__items {
+  --meal-card-min-width: 128px;
+  --meal-card-min-height: 152px;
+
+  display: grid;
+  grid-template-columns: repeat(2, minmax(var(--meal-card-min-width), 1fr));
+  grid-auto-rows: minmax(var(--meal-card-min-height), auto);
+  align-content: start;
+  gap: 6px;
+}
+
+.meal-slot__routines {
+  display: grid;
+  gap: 5px;
+}
+
+.meal-slot__routines article {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 6px;
+  align-items: center;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 24%, var(--color-border));
+  border-radius: var(--radius-sm);
+  padding: 6px;
+  background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
+}
+
+.meal-slot__routines article > div {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.meal-slot__routines article strong,
+.meal-slot__routines article div span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meal-slot__routines article strong {
+  font-size: 0.75rem;
+}
+
+.meal-slot__routines article div span {
+  color: var(--color-text-secondary);
+  font-size: 0.66rem;
+}
+
+.meal-slot__routine-icon,
+.meal-slot__automatic {
+  color: var(--color-primary);
+}
+
+.meal-slot__automatic {
+  border-radius: var(--radius-full);
+  padding: 2px 6px;
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+  font-size: 0.62rem;
+  font-weight: 750;
+}
+
+.meal-slot__routines button {
+  min-height: 28px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 4px 7px;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+
+.meal-slot__routine-error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 0.7rem;
+}
+
+.meal-slot--expanded .meal-slot__routines article {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  padding: 9px;
+}
+
 .meal-slot--expanded .meal-slot__items {
   max-height: none;
   grid-template-columns: repeat(auto-fill, minmax(180px, 220px));
   grid-auto-rows: minmax(210px, auto);
   justify-content: start;
+  overflow: visible;
+  overscroll-behavior: auto;
+  scrollbar-gutter: auto;
+}
+
+.meal-slot--expanded .meal-slot__content {
+  max-height: none;
   overflow: visible;
   overscroll-behavior: auto;
   scrollbar-gutter: auto;

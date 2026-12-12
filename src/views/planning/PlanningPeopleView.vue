@@ -3,14 +3,20 @@ import { computed, onMounted, ref } from 'vue'
 import AppButton from '@/components/atoms/AppButton.vue'
 import HouseholdMemberCard from '@/components/planning/HouseholdMemberCard.vue'
 import HouseholdMemberFormModal from '@/components/planning/HouseholdMemberFormModal.vue'
+import MemberMealRoutinePanel from '@/components/planning/MemberMealRoutinePanel.vue'
 import PlanningSettingsShell from '@/components/planning/PlanningSettingsShell.vue'
 import { useHouseholdMembersStore } from '@/stores/householdMembersStore'
+import { useTenantPreferencesStore } from '@/stores/tenantPreferencesStore'
 import type { HouseholdMember, MemberType } from '@/types/householdMember'
 
 const membersStore = useHouseholdMembersStore()
+const preferencesStore = useTenantPreferencesStore()
 const showMemberModal = ref(false)
 const editingMember = ref<HouseholdMember | null>(null)
+const routineMember = ref<HouseholdMember | null>(null)
+const routineOpenError = ref<string | null>(null)
 const creatingMemberType = ref<MemberType>('resident')
+let routineOpenSerial = 0
 const residents = computed(() => membersStore.members.filter((member) => member.member_type === 'resident'))
 const recurringGuests = computed(() => membersStore.members.filter((member) => member.member_type === 'recurring_guest'))
 
@@ -25,6 +31,25 @@ const openEditMemberModal = (member: HouseholdMember): void => {
   showMemberModal.value = true
 }
 
+const openRoutines = async (member: HouseholdMember): Promise<void> => {
+  const serial = ++routineOpenSerial
+  routineOpenError.value = null
+  if (!preferencesStore.current || preferencesStore.loading) {
+    await preferencesStore.fetchPreferences()
+  }
+  if (serial !== routineOpenSerial) return
+  if (preferencesStore.error || !preferencesStore.current) {
+    routineOpenError.value = preferencesStore.error ?? 'Chargement des moments du planning impossible.'
+    return
+  }
+  routineMember.value = member
+}
+
+const closeRoutines = (): void => {
+  routineOpenSerial += 1
+  routineMember.value = null
+}
+
 const closeMemberModal = (): void => {
   showMemberModal.value = false
   editingMember.value = null
@@ -36,6 +61,7 @@ const memberSaved = (): void => {
 
 onMounted(() => {
   void membersStore.fetchMembers()
+  void preferencesStore.fetchPreferences()
 })
 </script>
 
@@ -46,6 +72,9 @@ onMounted(() => {
     <p v-if="membersStore.error" class="people-page__error">
       {{ membersStore.error }}
     </p>
+    <p v-if="routineOpenError" class="people-page__error" role="alert">
+      {{ routineOpenError }}
+    </p>
 
     <div v-if="!membersStore.loading" class="people-page__groups">
       <section class="people-page__group" aria-labelledby="residents-title">
@@ -54,12 +83,13 @@ onMounted(() => {
           <span>{{ residents.length }}</span>
         </header>
         <div v-if="residents.length" class="people-page__grid">
-          <HouseholdMemberCard
-            v-for="member in residents"
-            :key="member.uuid"
-            :member="member"
-            @edit="openEditMemberModal"
-          />
+          <div v-for="member in residents" :key="member.uuid" class="people-page__member">
+            <HouseholdMemberCard
+              :member="member"
+              @edit="openEditMemberModal"
+              @routines="openRoutines"
+            />
+          </div>
         </div>
         <p v-else class="people-page__group-empty">Aucun membre du foyer.</p>
         <div class="people-page__group-action">
@@ -75,12 +105,13 @@ onMounted(() => {
           <span>{{ recurringGuests.length }}</span>
         </header>
         <div v-if="recurringGuests.length" class="people-page__grid">
-          <HouseholdMemberCard
-            v-for="member in recurringGuests"
-            :key="member.uuid"
-            :member="member"
-            @edit="openEditMemberModal"
-          />
+          <div v-for="member in recurringGuests" :key="member.uuid" class="people-page__member">
+            <HouseholdMemberCard
+              :member="member"
+              @edit="openEditMemberModal"
+              @routines="openRoutines"
+            />
+          </div>
         </div>
         <p v-else class="people-page__group-empty">Aucun invité régulier.</p>
         <div class="people-page__group-action">
@@ -97,6 +128,14 @@ onMounted(() => {
       :default-member-type="creatingMemberType"
       @close="closeMemberModal"
       @saved="memberSaved"
+    />
+
+    <MemberMealRoutinePanel
+      v-if="routineMember"
+      :key="routineMember.uuid"
+      :member="routineMember"
+      :meal-slots="preferencesStore.current?.meal_slots ?? []"
+      @close="closeRoutines"
     />
   </PlanningSettingsShell>
 </template>
@@ -149,8 +188,12 @@ onMounted(() => {
 
 .people-page__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
   gap: 12px;
+}
+
+.people-page__member {
+  min-width: 0;
 }
 
 .people-page__group-action {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import MealPlanWeekGrid from '@/components/planning/MealPlanWeekGrid.vue'
 import PlanningMembersRequired from '@/components/planning/PlanningMembersRequired.vue'
 import { resolveMealSlotDefinitions } from '@/components/planning/mealSlotDefinitions'
@@ -83,6 +83,12 @@ const extendPeriod = async (side: 'before' | 'after'): Promise<void> => {
   await loadCalendar()
 }
 
+watch(() => store.routineRevision, () => {
+  if (membersLoaded.value && membersStore.members.length && !membersStore.error) {
+    void loadCalendar()
+  }
+})
+
 onMounted(async () => {
   await membersStore.fetchMembers()
   membersLoaded.value = true
@@ -114,6 +120,7 @@ onMounted(async () => {
         :loading="store.loading"
         @patch="applyPatch"
         @extend-period="extendPeriod"
+        @routine-changed="loadCalendar"
       />
     </section>
   </main>

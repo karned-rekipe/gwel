@@ -145,6 +145,15 @@ npm run dev
 
 L'application sera accessible sur `http://localhost:5173`
 
+### Configuration runtime en production
+
+L'image de production charge `/runtime-config.js` avant l'application. Ce fichier
+ne contient que des paramètres publics, fournis par le déploiement : le tenant et
+les coordonnées du client Keycloak (`baseUrl`, `realm`, `clientId`). Il ne doit
+contenir ni secret, ni jeton. Les variables `VITE_*` restent les valeurs de repli
+pour le développement ; Helm remplace le fichier au déploiement afin qu'une même
+image soit utilisable sur Amazone et KOVH. La réponse n'est jamais mise en cache.
+
 ### ⚠️ Important : Backend requis
 
 L'application communique avec une API REST backend. Assurez-vous que votre API est démarrée et accessible avant de lancer l'application frontend.

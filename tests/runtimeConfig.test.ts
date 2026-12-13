@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import { parseRuntimeConfig } from '../src/config/runtimeConfig.ts'
+
+test('reads the public runtime configuration used by the deployment', () => {
+  assert.deepEqual(
+    parseRuntimeConfig({
+      tenantUri: 'rekipe',
+      keycloak: {
+        baseUrl: 'https://iam.karned.bzh',
+        realm: 'rekipe',
+        clientId: 'gwel',
+      },
+    }),
+    {
+      tenantUri: 'rekipe',
+      keycloak: {
+        baseUrl: 'https://iam.karned.bzh',
+        realm: 'rekipe',
+        clientId: 'gwel',
+      },
+    },
+  )
+})
+
+test('ignores malformed and blank runtime configuration values', () => {
+  assert.deepEqual(parseRuntimeConfig(null), {})
+  assert.deepEqual(
+    parseRuntimeConfig({
+      tenantUri: '   ',
+      keycloak: {
+        baseUrl: 42,
+        realm: '  ',
+        clientId: 'gwel',
+      },
+    }),
+    {
+      keycloak: {
+        clientId: 'gwel',
+      },
+    },
+  )
+})

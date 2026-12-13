@@ -32,6 +32,14 @@ export interface MealCalendarParams {
   date_to?: string
 }
 
+export interface MealPlanReadOptions {
+  fresh?: boolean
+}
+
+const freshReadHeaders = (options: MealPlanReadOptions): Record<string, string> => (
+  options.fresh ? { 'Cache-Control': 'no-cache' } : {}
+)
+
 export const mealPlannerService = {
   async list(params: {
     status?: MealPlanStatus | ''
@@ -46,15 +54,24 @@ export const mealPlannerService = {
     return response.data
   },
 
-  async calendar(params: MealCalendarParams = {}): Promise<{ payload: ApiResponse<MealPlanRead>; etag: string }> {
+  async calendar(
+    params: MealCalendarParams = {},
+    options: MealPlanReadOptions = {},
+  ): Promise<{ payload: ApiResponse<MealPlanRead>; etag: string }> {
     const response = await mealPlannerApi.get<ApiResponse<MealPlanRead>>('/meal-plans/calendar', {
       params: cleanParams(params),
+      headers: freshReadHeaders(options),
     })
     return { payload: response.data, etag: readEtag(response.headers) }
   },
 
-  async get(uuid: string): Promise<{ payload: ApiResponse<MealPlanRead>; etag: string }> {
-    const response = await mealPlannerApi.get<ApiResponse<MealPlanRead>>(`/meal-plans/${uuid}`)
+  async get(
+    uuid: string,
+    options: MealPlanReadOptions = {},
+  ): Promise<{ payload: ApiResponse<MealPlanRead>; etag: string }> {
+    const response = await mealPlannerApi.get<ApiResponse<MealPlanRead>>(`/meal-plans/${uuid}`, {
+      headers: freshReadHeaders(options),
+    })
     return { payload: response.data, etag: readEtag(response.headers) }
   },
 

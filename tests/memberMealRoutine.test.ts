@@ -73,7 +73,7 @@ test('keeps the existing planning grid mounted while refreshing a routine', asyn
 })
 
 test('keeps routine mutations ordered and refreshes the active planning view', async () => {
-  const [store, panel, service, people, list, daily, detail] = await Promise.all([
+  const [store, panel, service, people, list, daily, detail, mealPlannerService] = await Promise.all([
     readFile(new URL('../src/stores/mealPlanStore.ts', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/planning/MemberMealRoutinePanel.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/services/memberMealRoutineService.ts', import.meta.url), 'utf8'),
@@ -81,6 +81,7 @@ test('keeps routine mutations ordered and refreshes the active planning view', a
     readFile(new URL('../src/views/planning/PlanningListView.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/views/planning/DailyMenuView.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/views/planning/PlanningDetailView.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/services/mealPlannerService.ts', import.meta.url), 'utf8'),
   ])
 
   assert.match(store, /const serial = \+\+viewFetchSerial/)
@@ -93,6 +94,10 @@ test('keeps routine mutations ordered and refreshes the active planning view', a
   assert.match(store, /enqueueCurrentRequest\(async \(\) => \{\s+const previous/)
   assert.doesNotMatch(store, /calendarMutationSerial/)
   assert.match(store, /planningRevision/)
+  assert.match(store, /freshnessRevision/)
+  assert.match(store, /mealPlannerService\.calendar\(params, \{ fresh \}\)/)
+  assert.match(store, /mealPlannerService\.get\(uuid, \{ fresh \}\)/)
+  assert.match(mealPlannerService, /'Cache-Control': 'no-cache'/)
   assert.match(panel, /requestClose/)
   assert.match(panel, /focusAfterMutation/)
   assert.match(panel, /busyRoutineUuid === routine\.uuid/)

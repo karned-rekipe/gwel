@@ -87,6 +87,8 @@ test('keeps mutation confirmation visible and responsive', async () => {
   assert.match(component, /Démarrer une nouvelle conversation/)
   assert.match(component, /@click="newConversation"/)
   assert.match(component, /mealPlanStore\.notifyPlanningChanged\(\)/)
+  assert.match(component, /mealPlanStore\.reflectExternalCalendarPatch/)
+  assert.match(component, /appliedPlanningPatchFrom\(proposal\)/)
   assert.match(component, /proposal\.status === 'applied'/)
   assert.match(component, /Les ajouts clairs sont appliqués directement/)
   assert.doesNotMatch(component, /Les actions demandent toujours votre confirmation/)

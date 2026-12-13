@@ -42,6 +42,8 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
   let viewFetchSerial = 0
   let currentOperationSerial = 0
   let currentStateSerial = 0
+  let freshnessRevision = 0
+  let refreshedRevision = 0
 
   const isReadonly = computed(() => current.value?.status === 'done' || current.value?.status === 'abandoned')
 
@@ -74,10 +76,13 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
   async function fetchOne(uuid: string): Promise<void> {
     const serial = ++viewFetchSerial
     const stateSerial = ++currentOperationSerial
+    const requestedFreshnessRevision = freshnessRevision
+    const fresh = requestedFreshnessRevision > refreshedRevision
     loading.value = true
     error.value = null
     try {
-      const { payload, etag } = await enqueueCurrentRequest(() => mealPlannerService.get(uuid))
+      const { payload, etag } = await enqueueCurrentRequest(() => mealPlannerService.get(uuid, { fresh }))
+      refreshedRevision = Math.max(refreshedRevision, requestedFreshnessRevision)
       if (serial === viewFetchSerial) {
         replaceCurrent(stateSerial, payload.data ?? null, etag)
       }
@@ -91,10 +96,15 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
   async function fetchCalendar(params: MealCalendarParams = {}): Promise<void> {
     const serial = ++viewFetchSerial
     const stateSerial = ++currentOperationSerial
+    const requestedFreshnessRevision = freshnessRevision
+    const fresh = requestedFreshnessRevision > refreshedRevision
     loading.value = true
     error.value = null
     try {
-      const { payload, etag } = await enqueueCurrentRequest(() => mealPlannerService.calendar(params))
+      const { payload, etag } = await enqueueCurrentRequest(() => (
+        mealPlannerService.calendar(params, { fresh })
+      ))
+      refreshedRevision = Math.max(refreshedRevision, requestedFreshnessRevision)
       if (serial === viewFetchSerial) {
         replaceCurrent(stateSerial, payload.data ?? null, etag)
       }
@@ -112,7 +122,14 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
   }
 
   function notifyPlanningChanged(): void {
+    freshnessRevision += 1
     planningRevision.value += 1
+  }
+
+  function reflectExternalCalendarPatch(planUuid: string, operations: SlotPatchOperation[]): boolean {
+    if (!current.value || current.value.uuid !== planUuid) return false
+    applyOptimisticCalendarPatch(operations)
+    return true
   }
 
   async function create(input: MealPlanCreate): Promise<MealPlanRead> {
@@ -291,6 +308,7 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
     fetchOne,
     fetchCalendar,
     notifyPlanningChanged,
+    reflectExternalCalendarPatch,
     create,
     applyPatch,
     applyCalendarPatch,

@@ -5,6 +5,7 @@ import { appConfig } from '@/config/env'
 import { chatService } from '@/services/chatService'
 import { useMealPlanStore } from '@/stores/mealPlanStore'
 import type { ChatEvent, ChatMessage, ChatSession, MutationProposal } from '@/types/chat'
+import { appliedPlanningPatchFrom } from '@/utils/chatPlanningPatch'
 import { proposalReplyIntent } from '@/utils/chatProposalReply'
 import { createClientUuid } from '@/utils/clientUuid'
 
@@ -167,6 +168,13 @@ const refreshSession = async (): Promise<void> => {
 
 const refreshAppliedDomain = (proposal: MutationProposal): void => {
   if (proposal.status === 'applied' && proposal.tool.name.startsWith('planning_')) {
+    const planningPatch = appliedPlanningPatchFrom(proposal)
+    if (planningPatch) {
+      mealPlanStore.reflectExternalCalendarPatch(
+        planningPatch.planUuid,
+        planningPatch.operations,
+      )
+    }
     mealPlanStore.notifyPlanningChanged()
   }
 }

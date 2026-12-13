@@ -20,6 +20,7 @@ const actionNotice = ref('')
 const scrollArea = ref<HTMLElement | null>(null)
 const launcherButton = ref<HTMLButtonElement | null>(null)
 const composerInput = ref<HTMLTextAreaElement | null>(null)
+const pendingAssistantId = ref<string | null>(null)
 let streamController: AbortController | null = null
 
 const isBusy = computed(() => ['initializing', 'streaming', 'confirming', 'cancelling'].includes(state.value))
@@ -159,6 +160,9 @@ const handleEvent = (event: ChatEvent, assistant: ChatMessage): void => {
     case 'error':
       state.value = 'error'
       errorMessage.value = String(event.data.message ?? 'Le chat a rencontré une erreur')
+      if (!assistant.content) {
+        assistant.content = `Je n’ai pas pu répondre. ${errorMessage.value}`
+      }
       break
     case 'completed':
       progress.value = activeProposal.value?.status === 'pending'
@@ -179,9 +183,10 @@ const send = async (): Promise<void> => {
   actionNotice.value = ''
   activeProposal.value = null
   state.value = 'streaming'
-  progress.value = 'Envoi de la demande…'
+  progress.value = 'Rekipe prépare sa réponse…'
   const user = temporaryMessage('user', content)
   const assistant = temporaryMessage('assistant', '')
+  pendingAssistantId.value = assistant.uuid
   messages.value.push(user, assistant)
   await scrollToBottom()
 
@@ -193,14 +198,17 @@ const send = async (): Promise<void> => {
       (event) => handleEvent(event, assistant),
       streamController.signal,
     )
-    if (!errorMessage.value) state.value = 'idle'
-    await refreshSession()
+    if (!errorMessage.value) {
+      state.value = 'idle'
+      await refreshSession()
+    }
   } catch (error) {
     state.value = 'error'
     errorMessage.value = error instanceof Error ? error.message : 'Le chat est indisponible'
     if (!assistant.content) assistant.content = 'Je n’ai pas pu terminer cette demande.'
   } finally {
     streamController = null
+    pendingAssistantId.value = null
   }
 }
 
@@ -304,7 +312,17 @@ onBeforeUnmount(() => {
             :class="['chat-message', `chat-message--${message.role}`]"
           >
             <span class="chat-message__author">{{ message.role === 'user' ? 'Vous' : 'Rekipe' }}</span>
-            <p>{{ message.content || '…' }}</p>
+            <div
+              v-if="message.uuid === pendingAssistantId && !message.content"
+              class="chat-message__bubble chat-typing"
+              role="status"
+              aria-label="Rekipe prépare sa réponse"
+            >
+              <span aria-hidden="true"></span>
+              <span aria-hidden="true"></span>
+              <span aria-hidden="true"></span>
+            </div>
+            <p v-else class="chat-message__bubble">{{ message.content }}</p>
           </article>
 
           <article v-if="activeProposal" class="chat-proposal" aria-labelledby="chat-proposal-title">
@@ -345,7 +363,7 @@ onBeforeUnmount(() => {
 
         <footer class="chat-composer">
           <p class="chat-composer__status">
-            <span v-if="isBusy" class="chat-spinner" aria-hidden="true"></span>
+            <span v-if="isBusy && state !== 'streaming'" class="chat-spinner" aria-hidden="true"></span>
             {{ isBusy ? progress : 'Les actions demandent toujours votre confirmation.' }}
           </p>
           <form class="chat-composer__form" @submit.prevent="send">
@@ -426,10 +444,14 @@ onBeforeUnmount(() => {
 .chat-empty__icon { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 18px; background: var(--color-accent-soft); color: var(--color-primary); font-size: 1.4rem; }
 .chat-message { max-width: 88%; margin: 0 0 14px; }
 .chat-message__author { display: block; margin: 0 8px 4px; color: var(--color-text-tertiary); font-size: .72rem; font-weight: 720; }
-.chat-message p { margin: 0; padding: 11px 13px; border: 1px solid var(--color-border); border-radius: 4px 16px 16px; background: var(--color-surface); white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-message__bubble { margin: 0; padding: 11px 13px; border: 1px solid var(--color-border); border-radius: 4px 16px 16px; background: var(--color-surface); white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-message--user { margin-left: auto; }
 .chat-message--user .chat-message__author { text-align: right; }
-.chat-message--user p { border-color: var(--color-primary); border-radius: 16px 4px 16px 16px; background: var(--color-primary); color: #fff; }
+.chat-message--user .chat-message__bubble { border-color: var(--color-primary); border-radius: 16px 4px 16px 16px; background: var(--color-primary); color: #fff; }
+.chat-typing { width: fit-content; min-width: 56px; display: flex; align-items: center; justify-content: center; gap: 5px; }
+.chat-typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--color-primary); animation: chat-dot 1.15s ease-in-out infinite; }
+.chat-typing span:nth-child(2) { animation-delay: 150ms; }
+.chat-typing span:nth-child(3) { animation-delay: 300ms; }
 
 .chat-proposal { margin: 18px 0; padding: 16px; border: 1px solid color-mix(in srgb, var(--color-primary) 32%, var(--color-border)); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-sm); }
 .chat-proposal__heading { display: flex; gap: 10px; align-items: center; }
@@ -455,6 +477,7 @@ onBeforeUnmount(() => {
 .chat-composer button:disabled { opacity: .45; cursor: not-allowed; }
 .chat-spinner { width: 14px; height: 14px; display: inline-block; flex: 0 0 auto; border: 2px solid var(--color-secondary-dark); border-top-color: var(--color-primary); border-radius: 50%; animation: chat-spin .8s linear infinite; }
 @keyframes chat-spin { to { transform: rotate(360deg); } }
+@keyframes chat-dot { 0%, 60%, 100% { opacity: .35; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-4px); } }
 @keyframes chat-panel-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
 
 @media (max-width: 620px) {
@@ -475,6 +498,6 @@ onBeforeUnmount(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .chat-launcher { transition: none; }
-  .chat-panel, .chat-spinner { animation: none; }
+  .chat-panel, .chat-spinner, .chat-typing span { animation: none; }
 }
 </style>

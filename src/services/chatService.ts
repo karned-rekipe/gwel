@@ -5,6 +5,7 @@ import type { ChatEvent, ChatSession, MutationProposal } from '@/types/chat'
 
 const baseUrl = appConfig.services.chatAgentApiBaseUrl.replace(/\/$/, '')
 const chatApi = createHttpClient(baseUrl, 120_000)
+const chatStreamIdleTimeoutMs = 45_000
 
 const chatHeaders = (): Promise<Record<string, string>> =>
   buildAuthorizedHeaders({ includeLocalUserId: true })
@@ -39,18 +40,51 @@ export const chatService = {
     onEvent: (event: ChatEvent) => void,
     signal?: AbortSignal,
   ): Promise<void> {
-    const response = await window.fetch(
-      `${baseUrl}/v1/chat/sessions/${encodeURIComponent(sessionId)}/messages/stream`,
-      {
-        method: 'POST',
-        headers: await chatHeaders(),
-        body: JSON.stringify({ content }),
-        signal,
-      },
-    )
-    if (!response.ok) throw new ApiClientError(await readError(response), response.status)
-    if (!response.body) throw new ApiClientError('Le flux du chat est indisponible')
-    await consumeChatSse(response.body, onEvent)
+    const headers = await chatHeaders()
+    const streamController = new AbortController()
+    let timedOut = false
+    let idleTimer: number | undefined
+
+    const abortFromCaller = (): void => streamController.abort(signal?.reason)
+    const armIdleTimeout = (): void => {
+      window.clearTimeout(idleTimer)
+      idleTimer = window.setTimeout(() => {
+        timedOut = true
+        streamController.abort()
+      }, chatStreamIdleTimeoutMs)
+    }
+
+    if (signal?.aborted) abortFromCaller()
+    else signal?.addEventListener('abort', abortFromCaller, { once: true })
+    armIdleTimeout()
+
+    try {
+      const response = await window.fetch(
+        `${baseUrl}/v1/chat/sessions/${encodeURIComponent(sessionId)}/messages/stream`,
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ content }),
+          signal: streamController.signal,
+        },
+      )
+      if (!response.ok) throw new ApiClientError(await readError(response), response.status)
+      if (!response.body) throw new ApiClientError('Le flux du chat est indisponible')
+      await consumeChatSse(response.body, (event) => {
+        armIdleTimeout()
+        onEvent(event)
+      })
+    } catch (error) {
+      if (timedOut) {
+        throw new ApiClientError(
+          'Rekipe met trop de temps à répondre. Vous pouvez réessayer.',
+        )
+      }
+      throw error
+    } finally {
+      window.clearTimeout(idleTimer)
+      signal?.removeEventListener('abort', abortFromCaller)
+    }
   },
 
   async confirmProposal(proposal: MutationProposal): Promise<MutationProposal> {

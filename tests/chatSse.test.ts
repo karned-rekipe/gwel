@@ -36,6 +36,27 @@ test('consumes events split across network chunks', async () => {
 })
 
 
+test('stops reading as soon as a terminal event is received', async () => {
+  const encoder = new TextEncoder()
+  let cancelled = false
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(
+        'event: error\ndata: {"event":"error","session_id":"s","turn_id":"t","request_id":"r","data":{"message":"indisponible"}}\n\n',
+      ))
+    },
+    cancel() {
+      cancelled = true
+    },
+  })
+  const names: string[] = []
+  await consumeChatSse(stream, (event) => names.push(event.event))
+
+  assert.deepEqual(names, ['error'])
+  assert.equal(cancelled, true)
+})
+
+
 test('keeps mutation confirmation visible and responsive', async () => {
   const component = await readFile(
     new URL('../src/components/organisms/ChatAssistant.vue', import.meta.url),
@@ -43,6 +64,7 @@ test('keeps mutation confirmation visible and responsive', async () => {
   )
   const app = await readFile(new URL('../src/App.vue', import.meta.url), 'utf8')
   const vite = await readFile(new URL('../vite.config.ts', import.meta.url), 'utf8')
+  const service = await readFile(new URL('../src/services/chatService.ts', import.meta.url), 'utf8')
 
   assert.match(component, /Votre confirmation est requise/)
   assert.match(component, /Annuler/)
@@ -56,8 +78,13 @@ test('keeps mutation confirmation visible and responsive', async () => {
   assert.match(component, /pointer-events: none/)
   assert.match(component, /bottom: max\(88px/)
   assert.match(component, /height: min\(72dvh, 620px\)/)
+  assert.match(component, /class="chat-message__bubble chat-typing"/)
+  assert.match(component, /Rekipe prépare sa réponse/)
+  assert.match(component, /pendingAssistantId/)
+  assert.match(component, /@keyframes chat-dot/)
   assert.doesNotMatch(component, /chat-layer__backdrop/)
   assert.doesNotMatch(component, /aria-modal="true"/)
   assert.match(app, /<ChatAssistant \/>/)
   assert.match(vite, /'\/api\/chat'/)
+  assert.match(service, /chatStreamIdleTimeoutMs = 45_000/)
 })

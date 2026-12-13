@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import AppButton from '@/components/atoms/AppButton.vue'
 import { appConfig } from '@/config/env'
 import { chatService } from '@/services/chatService'
+import { useMealPlanStore } from '@/stores/mealPlanStore'
 import type { ChatEvent, ChatMessage, ChatSession, MutationProposal } from '@/types/chat'
 import { proposalReplyIntent } from '@/utils/chatProposalReply'
 import { createClientUuid } from '@/utils/clientUuid'
@@ -10,6 +11,7 @@ import { createClientUuid } from '@/utils/clientUuid'
 type UiState = 'idle' | 'initializing' | 'streaming' | 'confirming' | 'cancelling' | 'error'
 
 const storageKey = `rekipe.chat.session.${appConfig.tenantUri}`
+const mealPlanStore = useMealPlanStore()
 const isOpen = ref(false)
 const state = ref<UiState>('idle')
 const session = ref<ChatSession | null>(null)
@@ -81,6 +83,30 @@ const createSession = async (): Promise<ChatSession> => {
   return created
 }
 
+const newConversation = async (): Promise<void> => {
+  if (isBusy.value) return
+  state.value = 'initializing'
+  errorMessage.value = ''
+  progress.value = 'Nouvelle conversation…'
+  try {
+    const created = await createSession()
+    session.value = created
+    messages.value = []
+    activeProposal.value = null
+    draft.value = ''
+    pendingAssistantId.value = null
+    state.value = 'idle'
+    progress.value = 'Prêt à vous aider'
+    await nextTick()
+    composerInput.value?.focus()
+  } catch (error) {
+    state.value = 'error'
+    errorMessage.value = error instanceof Error
+      ? error.message
+      : 'La nouvelle conversation n’a pas pu être créée'
+  }
+}
+
 const ensureSession = async (): Promise<void> => {
   if (session.value) return
   state.value = 'initializing'
@@ -139,6 +165,12 @@ const refreshSession = async (): Promise<void> => {
   await scrollToBottom()
 }
 
+const refreshAppliedDomain = (proposal: MutationProposal): void => {
+  if (proposal.status === 'applied' && proposal.tool.name.startsWith('planning_')) {
+    mealPlanStore.notifyPlanningChanged()
+  }
+}
+
 const handleEvent = (event: ChatEvent, assistant: ChatMessage): void => {
   switch (event.event) {
     case 'progress':
@@ -155,9 +187,18 @@ const handleEvent = (event: ChatEvent, assistant: ChatMessage): void => {
       void scrollToBottom()
       break
     case 'proposal':
-      activeProposal.value = event.data.proposal as MutationProposal
-      assistant.proposal_id = activeProposal.value.uuid
-      progress.value = 'Confirmation requise'
+      {
+        const proposal = event.data.proposal as MutationProposal
+        assistant.proposal_id = proposal.uuid
+        if (proposal.status === 'applied') {
+          activeProposal.value = null
+          progress.value = 'Planning mis à jour'
+          refreshAppliedDomain(proposal)
+        } else {
+          activeProposal.value = proposal
+          progress.value = 'Confirmation requise'
+        }
+      }
       break
     case 'error':
       state.value = 'error'
@@ -282,19 +323,22 @@ const actionSuccessMessage = (proposal: MutationProposal): string => {
 
 const confirmProposal = async (appendReply = true): Promise<void> => {
   if (!activeProposal.value || !canActOnProposal.value) return
+  const proposal = activeProposal.value
   if (appendReply) messages.value.push(temporaryMessage('user', 'Oui'))
   state.value = 'confirming'
   errorMessage.value = ''
   progress.value = 'Application dans Rekipe…'
   try {
-    activeProposal.value = await chatService.confirmProposal(activeProposal.value)
-    messages.value.push(temporaryMessage('assistant', actionSuccessMessage(activeProposal.value)))
+    const appliedProposal = await chatService.confirmProposal(proposal)
+    refreshAppliedDomain(appliedProposal)
+    messages.value.push(temporaryMessage('assistant', actionSuccessMessage(appliedProposal)))
+    activeProposal.value = null
     progress.value = 'Action terminée'
     state.value = 'idle'
   } catch {
-    let rereadStatus = activeProposal.value.status
+    let rereadStatus = proposal.status
     try {
-      activeProposal.value = await chatService.getProposal(activeProposal.value.uuid)
+      activeProposal.value = await chatService.getProposal(proposal.uuid)
       rereadStatus = activeProposal.value.status
     } catch {
       // Keep the last known status and explain the outcome in plain language.
@@ -316,7 +360,8 @@ const cancelProposal = async (appendReply = true): Promise<void> => {
   errorMessage.value = ''
   progress.value = 'Annulation…'
   try {
-    activeProposal.value = await chatService.cancelProposal(activeProposal.value.uuid)
+    await chatService.cancelProposal(activeProposal.value.uuid)
+    activeProposal.value = null
     messages.value.push(temporaryMessage('assistant', 'D’accord, je n’ai rien modifié.'))
     progress.value = 'Action annulée'
     state.value = 'idle'
@@ -375,7 +420,20 @@ onBeforeUnmount(() => {
             <p class="chat-panel__eyebrow">Rekipe</p>
             <h2 id="chat-title">Assistant culinaire</h2>
           </div>
-          <button type="button" class="chat-panel__close" aria-label="Fermer l’assistant" @click="close">×</button>
+          <div class="chat-panel__actions">
+            <button
+              type="button"
+              class="chat-panel__new"
+              :disabled="isBusy"
+              aria-label="Démarrer une nouvelle conversation"
+              title="Nouvelle conversation"
+              @click="newConversation"
+            >
+              <span aria-hidden="true">＋</span>
+              Nouveau
+            </button>
+            <button type="button" class="chat-panel__close" aria-label="Fermer l’assistant" @click="close">×</button>
+          </div>
         </header>
 
         <div ref="scrollArea" class="chat-panel__messages" aria-live="polite" :aria-busy="state === 'streaming'">
@@ -386,7 +444,7 @@ onBeforeUnmount(() => {
           <div v-else-if="messages.length === 0" class="chat-empty">
             <span class="chat-empty__icon" aria-hidden="true">✦</span>
             <strong>Que souhaitez-vous faire ?</strong>
-            <span>Je peux consulter vos recettes, votre planning et vos courses. Toute modification vous sera présentée avant confirmation.</span>
+            <span>Je peux consulter vos recettes, votre planning et vos courses. Un ajout clair est appliqué directement ; je vous demande de choisir en cas d’ambiguïté.</span>
           </div>
 
           <article
@@ -449,7 +507,7 @@ onBeforeUnmount(() => {
         <footer class="chat-composer">
           <p class="chat-composer__status">
             <span v-if="isBusy && state !== 'streaming'" class="chat-spinner" aria-hidden="true"></span>
-            {{ isBusy ? progress : activeProposal?.status === 'pending' ? 'Répondez oui, OK ou non.' : 'Les actions demandent toujours votre confirmation.' }}
+            {{ isBusy ? progress : activeProposal?.status === 'pending' ? 'Répondez oui, OK ou non.' : 'Les ajouts clairs sont appliqués directement.' }}
           </p>
           <form class="chat-composer__form" @submit.prevent="send">
             <label class="visually-hidden" for="chat-input">Votre message</label>
@@ -520,6 +578,10 @@ onBeforeUnmount(() => {
 .chat-panel__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; border-bottom: 1px solid var(--color-border); }
 .chat-panel__header h2 { margin: 0; font: 700 1.25rem/1.2 var(--font-editorial); }
 .chat-panel__eyebrow, .chat-proposal__eyebrow { margin: 0 0 3px; color: var(--color-primary); font-size: .72rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.chat-panel__actions { display: flex; align-items: center; gap: 4px; }
+.chat-panel__new { min-height: 38px; display: inline-flex; align-items: center; gap: 4px; padding: 0 9px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-primary-dark); font-size: .78rem; font-weight: 760; cursor: pointer; }
+.chat-panel__new:hover:not(:disabled) { background: var(--color-accent-soft); }
+.chat-panel__new:disabled { opacity: .45; cursor: not-allowed; }
 .chat-panel__close { width: 42px; height: 42px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-text-secondary); font-size: 1.65rem; cursor: pointer; }
 .chat-panel__close:hover { background: var(--color-accent-soft); color: var(--color-primary-dark); }
 

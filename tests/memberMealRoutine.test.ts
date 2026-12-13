@@ -60,7 +60,7 @@ test('manages routines from each household member card', async () => {
   assert.match(panel, /label:has\(input:focus-visible\)/)
   assert.match(panel, /À chaque présence/)
   assert.match(panel, /recipe_servings_per_repetition: form\.source_type === 'recipe'/)
-  assert.match(panel, /notifyRoutineChanged\(\)/)
+  assert.match(panel, /notifyPlanningChanged\(\)/)
   assert.doesNotMatch(panel, /min="0\.01"/)
 })
 
@@ -92,14 +92,14 @@ test('keeps routine mutations ordered and refreshes the active planning view', a
   assert.match(store, /enqueueCurrentRequest\(\(\) => \{[\s\S]*?mealPlannerService\.patch/)
   assert.match(store, /enqueueCurrentRequest\(async \(\) => \{\s+const previous/)
   assert.doesNotMatch(store, /calendarMutationSerial/)
-  assert.match(store, /routineRevision/)
+  assert.match(store, /planningRevision/)
   assert.match(panel, /requestClose/)
   assert.match(panel, /focusAfterMutation/)
   assert.match(panel, /busyRoutineUuid === routine\.uuid/)
   assert.match(service, /current\.payload\.slot_code !== occurrenceSlotCode/)
   assert.match(people, /await preferencesStore\.fetchPreferences\(\)/)
   for (const view of [list, daily, detail]) {
-    assert.match(view, /watch\(\(\) => store\.routineRevision/)
+    assert.match(view, /watch\(\(\) => store\.planningRevision/)
   }
   assert.match(detail, /const serial = \+\+projectionFetchSerial/)
   assert.match(detail, /serial === projectionFetchSerial/)

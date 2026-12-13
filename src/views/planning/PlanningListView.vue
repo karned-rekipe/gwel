@@ -83,7 +83,7 @@ const extendPeriod = async (side: 'before' | 'after'): Promise<void> => {
   await loadCalendar()
 }
 
-watch(() => store.routineRevision, () => {
+watch(() => store.planningRevision, () => {
   if (membersLoaded.value && membersStore.members.length && !membersStore.error) {
     void loadCalendar()
   }

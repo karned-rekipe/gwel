@@ -37,7 +37,7 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
   const currentEtag = ref<string | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
-  const routineRevision = ref(0)
+  const planningRevision = ref(0)
   const enqueueCurrentRequest = createAsyncQueue()
   let viewFetchSerial = 0
   let currentOperationSerial = 0
@@ -111,8 +111,8 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
     }
   }
 
-  function notifyRoutineChanged(): void {
-    routineRevision.value += 1
+  function notifyPlanningChanged(): void {
+    planningRevision.value += 1
   }
 
   async function create(input: MealPlanCreate): Promise<MealPlanRead> {
@@ -285,12 +285,12 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
     currentEtag,
     loading,
     error,
-    routineRevision,
+    planningRevision,
     isReadonly,
     fetchList,
     fetchOne,
     fetchCalendar,
-    notifyRoutineChanged,
+    notifyPlanningChanged,
     create,
     applyPatch,
     applyCalendarPatch,

@@ -108,7 +108,7 @@ const loadCalendar = async (): Promise<void> => {
   await store.fetchCalendar(calendarParams.value)
 }
 
-watch(() => store.routineRevision, () => {
+watch(() => store.planningRevision, () => {
   if (membersLoaded.value && membersStore.members.length && !membersStore.error) {
     void loadCalendar()
   }

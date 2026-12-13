@@ -17,6 +17,7 @@ Pour le contexte global du projet et les conventions transverses, voir `../AGENT
 - `agent-recipe-creator/` — création assistée de recettes ;
 - `meal-planner-agent/` — suggestions de planification ;
 - `shopping-agent/` — optimisation des courses ;
+- `rekipe-chat-agent/` — conversation transverse et confirmation des actions MCP ;
 - `media/` — assets / images.
 
 Tous les domaines passent par un seul layer Vite avec proxies vers les backends.
@@ -61,6 +62,8 @@ src/
     recipeService.ts
     mealPlannerService.ts
     shoppingService.ts
+    chatService.ts
+    chatSse.ts
     aiRecipeService.ts
     ingredientService.ts
     equipmentService.ts
@@ -110,6 +113,7 @@ Préfixe `VITE_` (sinon non exposé au runtime) :
 - `VITE_INGREDIENT_ENRICHMENT_AGENT_API_BASE_URL`
 - `VITE_MEAL_PLANNER_API_BASE_URL`, `VITE_MEAL_PLANNER_AGENT_API_BASE_URL`
 - `VITE_SHOPPING_API_BASE_URL`, `VITE_SHOPPING_AGENT_API_BASE_URL`
+- `VITE_CHAT_AGENT_API_BASE_URL`, `VITE_CHAT_LOCAL_USER_ID`
 - `VITE_TENANT_URI`
 - `VITE_KEYCLOAK_BASE_URL`, `VITE_KEYCLOAK_REALM`, `VITE_KEYCLOAK_CLIENT_ID`
 - `VITE_AUTH_DISABLED` (dev seulement)
@@ -129,6 +133,7 @@ Définis dans `vite.config.ts`. Tableau de routes :
 | `/api/shopping` | `http://127.0.0.1:8020` |
 | `/api/shopping-agent` | `http://127.0.0.1:8026` |
 | `/api/media` | `http://127.0.0.1:8030` |
+| `/api/chat` | `http://127.0.0.1:8056` |
 
 L'ordre des préfixes dans le code matters : `recipe-agent` doit précéder `recipe` pour que la route plus spécifique gagne.
 

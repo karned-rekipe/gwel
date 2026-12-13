@@ -99,6 +99,23 @@ const buildHeaders = (): Record<string, string> => {
   return headers
 }
 
+export const buildAuthorizedHeaders = async (
+  options: { includeLocalUserId?: boolean } = {},
+): Promise<Record<string, string>> => {
+  const headers = buildHeaders()
+
+  if (appConfig.authDisabled) {
+    if (options.includeLocalUserId) {
+      headers['X-User-ID'] = appConfig.chatLocalUserId
+    }
+    return headers
+  }
+
+  const token = await getAccessToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+  return headers
+}
+
 export const createHttpClient = (baseURL: string, timeout = 10000): AxiosInstance => {
   const client = axios.create({
     baseURL,

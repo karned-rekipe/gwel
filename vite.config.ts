@@ -56,6 +56,11 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api\/media/, ''),
         },
+        '/api/chat': {
+          target: env.VITE_CHAT_AGENT_PROXY_TARGET || 'http://127.0.0.1:8056',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api\/chat/, ''),
+        },
       },
     },
   }

@@ -19,6 +19,7 @@ export const appConfig = {
     readString(import.meta.env.VITE_TENANT_URI, 'foyer-demo'),
   ),
   authDisabled: readBoolean(import.meta.env.VITE_AUTH_DISABLED, true),
+  chatLocalUserId: readString(import.meta.env.VITE_CHAT_LOCAL_USER_ID, 'gwel-local-user'),
   keycloak: {
     baseUrl: readString(
       runtimeConfig.keycloak?.baseUrl,
@@ -57,6 +58,10 @@ export const appConfig = {
       '/api/shopping-agent',
     ),
     mediaApiBaseUrl: readString(import.meta.env.VITE_MEDIA_API_BASE_URL, '/api/media'),
+    chatAgentApiBaseUrl: readString(
+      import.meta.env.VITE_CHAT_AGENT_API_BASE_URL,
+      '/api/chat',
+    ),
   },
 }
 

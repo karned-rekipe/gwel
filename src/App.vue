@@ -4,6 +4,7 @@ import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import PlanningSettingsModal, {
   type PlanningSettingsSection,
 } from '@/components/planning/PlanningSettingsModal.vue'
+import ChatAssistant from '@/components/organisms/ChatAssistant.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -168,6 +169,7 @@ watch(
       @close="setPlanningSettingsSection(null)"
       @navigate="setPlanningSettingsSection"
     />
+    <ChatAssistant />
   </div>
 </template>
 

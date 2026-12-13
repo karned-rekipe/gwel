@@ -4,6 +4,7 @@ import AppButton from '@/components/atoms/AppButton.vue'
 import { appConfig } from '@/config/env'
 import { chatService } from '@/services/chatService'
 import type { ChatEvent, ChatMessage, ChatSession, MutationProposal } from '@/types/chat'
+import { proposalReplyIntent } from '@/utils/chatProposalReply'
 import { createClientUuid } from '@/utils/clientUuid'
 
 type UiState = 'idle' | 'initializing' | 'streaming' | 'confirming' | 'cancelling' | 'error'
@@ -17,7 +18,6 @@ const draft = ref('')
 const progress = ref('Prêt à vous aider')
 const errorMessage = ref('')
 const activeProposal = ref<MutationProposal | null>(null)
-const actionNotice = ref('')
 const scrollArea = ref<HTMLElement | null>(null)
 const launcherButton = ref<HTMLButtonElement | null>(null)
 const composerInput = ref<HTMLTextAreaElement | null>(null)
@@ -29,14 +29,14 @@ const canSend = computed(() => draft.value.trim().length > 0 && !isBusy.value)
 const canActOnProposal = computed(() => activeProposal.value?.status === 'pending' && !isBusy.value)
 const proposalStatusLabel = computed(() => {
   switch (activeProposal.value?.status) {
-    case 'applied': return 'Action appliquée'
-    case 'cancelled': return 'Proposition annulée'
-    case 'stale': return 'Proposition obsolète — reformulez la demande'
-    case 'expired': return 'Proposition expirée — reformulez la demande'
-    case 'in_doubt': return 'Résultat incertain — vérification manuelle requise'
-    case 'executing': return 'Application en cours'
-    case 'failed': return 'Action non appliquée'
-    default: return 'Votre confirmation est requise'
+    case 'applied': return 'C’est fait.'
+    case 'cancelled': return 'D’accord, cette action a été annulée.'
+    case 'stale': return 'Les données ont changé. Reformulez simplement votre demande.'
+    case 'expired': return 'Cette proposition a expiré. Reformulez simplement votre demande.'
+    case 'in_doubt': return 'Je n’ai pas pu vérifier le résultat.'
+    case 'executing': return 'Je m’en occupe…'
+    case 'failed': return 'Je n’ai pas pu appliquer cette action.'
+    default: return 'Répondez simplement « oui » ou « OK » pour confirmer, « non » pour annuler.'
   }
 })
 
@@ -68,7 +68,8 @@ const restoreProposal = async (): Promise<void> => {
     .find((message) => message.proposal_id)?.proposal_id
   if (!proposalId) return
   try {
-    activeProposal.value = await chatService.getProposal(proposalId)
+    const restored = await chatService.getProposal(proposalId)
+    activeProposal.value = restored.status === 'pending' ? restored : null
   } catch {
     activeProposal.value = null
   }
@@ -181,9 +182,19 @@ const send = async (): Promise<void> => {
     await ensureSession()
     if (!session.value) throw new Error('La conversation n’a pas pu être ouverte')
 
+    const replyIntent = activeProposal.value?.status === 'pending'
+      ? proposalReplyIntent(content)
+      : null
     draft.value = ''
     errorMessage.value = ''
-    actionNotice.value = ''
+    if (replyIntent) {
+      messages.value.push(temporaryMessage('user', content))
+      await scrollToBottom()
+      if (replyIntent === 'confirm') await confirmProposal(false)
+      else await cancelProposal(false)
+      return
+    }
+
     activeProposal.value = null
     state.value = 'streaming'
     progress.value = 'Rekipe prépare sa réponse…'
@@ -215,37 +226,106 @@ const send = async (): Promise<void> => {
   }
 }
 
-const confirmProposal = async (): Promise<void> => {
-  if (!activeProposal.value || !canActOnProposal.value) return
-  state.value = 'confirming'
-  errorMessage.value = ''
-  try {
-    activeProposal.value = await chatService.confirmProposal(activeProposal.value)
-    actionNotice.value = 'Action appliquée et résultat relu dans Rekipe.'
-    state.value = 'idle'
-  } catch (error) {
-    state.value = 'error'
-    errorMessage.value = error instanceof Error ? error.message : 'La confirmation a échoué'
-    try {
-      activeProposal.value = await chatService.getProposal(activeProposal.value.uuid)
-    } catch {
-      // The visible error remains the source of truth when the reread also fails.
-    }
-  }
+const asRecord = (value: unknown): Record<string, unknown> | null => (
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null
+)
+
+const formatProposalDate = (value: unknown): string | null => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  return new Intl.DateTimeFormat('fr-FR', {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${value}T00:00:00Z`))
 }
 
-const cancelProposal = async (): Promise<void> => {
+const planningSuccessMessage = (proposal: MutationProposal): string | null => {
+  if (proposal.tool.name !== 'planning_patch_meal_plan_slots') return null
+  const payload = asRecord(proposal.tool.arguments.payload)
+  const operations = payload?.operations
+  if (!Array.isArray(operations) || operations.length !== 1) return null
+  const operation = asRecord(operations[0])
+  const item = asRecord(operation?.item)
+  const snapshot = asRecord(item?.recipe_snapshot)
+  const title = typeof snapshot?.title === 'string' ? snapshot.title.trim() : ''
+  const plannedDate = formatProposalDate(operation?.slot_date)
+  const slotLabels: Record<string, string> = {
+    breakfast: 'petit-déjeuner',
+    lunch: 'déjeuner',
+    gouter: 'goûter',
+    dinner: 'dîner',
+  }
+  const slotCode = typeof operation?.slot_code === 'string' ? operation.slot_code : ''
+  const slot = slotLabels[slotCode] ?? slotCode
+  const headcount = typeof item?.headcount === 'number' ? item.headcount : null
+  if (!title || !plannedDate || !slot) return null
+  const people = headcount ? ` pour ${headcount} personnes` : ''
+  return `C’est fait : « ${title.charAt(0).toLocaleUpperCase('fr-FR')}${title.slice(1)} » a été ajoutée au ${slot} du ${plannedDate}${people}.`
+}
+
+const actionSuccessMessage = (proposal: MutationProposal): string => {
+  const planningMessage = planningSuccessMessage(proposal)
+  if (planningMessage) return planningMessage
+  if (proposal.tool.name.startsWith('planning_')) {
+    return 'C’est fait. Votre planning a été mis à jour dans Rekipe.'
+  }
+  if (proposal.tool.name.startsWith('shopping_')) {
+    return 'C’est fait. Vos courses ont été mises à jour dans Rekipe.'
+  }
+  if (proposal.tool.name.startsWith('recipe_')) {
+    return 'C’est fait. Votre recette a été mise à jour dans Rekipe.'
+  }
+  return 'C’est fait. La modification a été appliquée dans Rekipe.'
+}
+
+const confirmProposal = async (appendReply = true): Promise<void> => {
   if (!activeProposal.value || !canActOnProposal.value) return
+  if (appendReply) messages.value.push(temporaryMessage('user', 'Oui'))
+  state.value = 'confirming'
+  errorMessage.value = ''
+  progress.value = 'Application dans Rekipe…'
+  try {
+    activeProposal.value = await chatService.confirmProposal(activeProposal.value)
+    messages.value.push(temporaryMessage('assistant', actionSuccessMessage(activeProposal.value)))
+    progress.value = 'Action terminée'
+    state.value = 'idle'
+  } catch {
+    let rereadStatus = activeProposal.value.status
+    try {
+      activeProposal.value = await chatService.getProposal(activeProposal.value.uuid)
+      rereadStatus = activeProposal.value.status
+    } catch {
+      // Keep the last known status and explain the outcome in plain language.
+    }
+    const message = rereadStatus === 'in_doubt'
+      ? 'Je n’ai pas pu vérifier si l’action a abouti. Je ne l’ai pas rejouée pour éviter un doublon.'
+      : 'Je n’ai pas pu appliquer cette action. Vous pouvez reformuler votre demande et réessayer.'
+    messages.value.push(temporaryMessage('assistant', message))
+    progress.value = 'Action non terminée'
+    state.value = 'idle'
+  }
+  await scrollToBottom()
+}
+
+const cancelProposal = async (appendReply = true): Promise<void> => {
+  if (!activeProposal.value || !canActOnProposal.value) return
+  if (appendReply) messages.value.push(temporaryMessage('user', 'Non'))
   state.value = 'cancelling'
   errorMessage.value = ''
+  progress.value = 'Annulation…'
   try {
     activeProposal.value = await chatService.cancelProposal(activeProposal.value.uuid)
-    actionNotice.value = 'Proposition annulée. Aucune action n’a été exécutée.'
+    messages.value.push(temporaryMessage('assistant', 'D’accord, je n’ai rien modifié.'))
+    progress.value = 'Action annulée'
     state.value = 'idle'
-  } catch (error) {
-    state.value = 'error'
-    errorMessage.value = error instanceof Error ? error.message : 'L’annulation a échoué'
+  } catch {
+    messages.value.push(temporaryMessage('assistant', 'Je n’ai pas pu annuler cette proposition.'))
+    progress.value = 'Annulation non terminée'
+    state.value = 'idle'
   }
+  await scrollToBottom()
 }
 
 const formatValue = (value: unknown): string => {
@@ -337,37 +417,39 @@ onBeforeUnmount(() => {
               </div>
             </div>
             <p class="chat-proposal__status">{{ proposalStatusLabel }}</p>
-            <div class="chat-proposal__diff">
-              <details>
-                <summary>Avant</summary>
-                <pre>{{ formatValue(activeProposal.before) }}</pre>
-              </details>
-              <details open>
-                <summary>Après</summary>
-                <pre>{{ formatValue(activeProposal.after) }}</pre>
-              </details>
-            </div>
             <ul v-if="activeProposal.warnings.length" class="chat-proposal__warnings">
               <li v-for="warning in activeProposal.warnings" :key="warning">{{ warning }}</li>
             </ul>
+            <details class="chat-proposal__technical">
+              <summary>Voir les détails techniques</summary>
+              <div class="chat-proposal__diff">
+                <section>
+                  <strong>Avant</strong>
+                  <pre>{{ formatValue(activeProposal.before) }}</pre>
+                </section>
+                <section>
+                  <strong>Après</strong>
+                  <pre>{{ formatValue(activeProposal.after) }}</pre>
+                </section>
+              </div>
+            </details>
             <div v-if="activeProposal.status === 'pending'" class="chat-proposal__actions">
-              <AppButton variant="secondary" :disabled="!canActOnProposal" @click="cancelProposal">
-                Annuler
+              <AppButton variant="secondary" :disabled="!canActOnProposal" @click="cancelProposal()">
+                Non
               </AppButton>
-              <AppButton :disabled="!canActOnProposal" @click="confirmProposal">
-                Confirmer
+              <AppButton :disabled="!canActOnProposal" @click="confirmProposal()">
+                Oui, confirmer
               </AppButton>
             </div>
           </article>
 
-          <p v-if="actionNotice" class="chat-notice" role="status">{{ actionNotice }}</p>
           <p v-if="errorMessage" class="chat-error" role="alert">{{ errorMessage }}</p>
         </div>
 
         <footer class="chat-composer">
           <p class="chat-composer__status">
             <span v-if="isBusy && state !== 'streaming'" class="chat-spinner" aria-hidden="true"></span>
-            {{ isBusy ? progress : 'Les actions demandent toujours votre confirmation.' }}
+            {{ isBusy ? progress : activeProposal?.status === 'pending' ? 'Répondez oui, OK ou non.' : 'Les actions demandent toujours votre confirmation.' }}
           </p>
           <form class="chat-composer__form" @submit.prevent="send">
             <label class="visually-hidden" for="chat-input">Votre message</label>
@@ -461,14 +543,16 @@ onBeforeUnmount(() => {
 .chat-proposal__heading > span { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: var(--color-accent-soft); color: var(--color-primary-dark); font-weight: 800; }
 .chat-proposal h3 { margin: 0; font-size: 1rem; }
 .chat-proposal__status { margin: 12px 0; color: var(--color-text-secondary); font-size: .86rem; }
-.chat-proposal__diff { display: grid; gap: 8px; }
+.chat-proposal__technical { margin-top: 12px; }
+.chat-proposal__diff { display: grid; gap: 10px; padding: 0 11px 11px; }
+.chat-proposal__diff section { min-width: 0; }
+.chat-proposal__diff strong { display: block; margin-bottom: 4px; color: var(--color-text-secondary); font-size: .76rem; }
 .chat-proposal details { border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-accent-softer); }
 .chat-proposal summary { padding: 9px 11px; cursor: pointer; font-size: .82rem; font-weight: 750; }
-.chat-proposal pre { max-height: 180px; margin: 0; padding: 0 11px 11px; overflow: auto; color: var(--color-text-secondary); font: 500 .74rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.chat-proposal pre { max-height: 180px; margin: 0; overflow: auto; color: var(--color-text-secondary); font: 500 .74rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
 .chat-proposal__warnings { margin: 12px 0 0; padding-left: 20px; color: var(--color-danger-dark); font-size: .82rem; }
 .chat-proposal__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-.chat-notice, .chat-error { padding: 11px 13px; border-radius: var(--radius-md); font-size: .86rem; }
-.chat-notice { background: color-mix(in srgb, var(--color-success) 10%, var(--color-surface)); color: var(--color-success); }
+.chat-error { padding: 11px 13px; border-radius: var(--radius-md); font-size: .86rem; }
 .chat-error { background: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface)); color: var(--color-danger-dark); }
 
 .chat-composer { padding: 12px 14px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--color-border); background: var(--color-surface); }

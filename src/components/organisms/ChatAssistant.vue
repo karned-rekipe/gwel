@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import AppButton from '@/components/atoms/AppButton.vue'
 import { appConfig } from '@/config/env'
 import { chatService } from '@/services/chatService'
@@ -18,6 +18,8 @@ const errorMessage = ref('')
 const activeProposal = ref<MutationProposal | null>(null)
 const actionNotice = ref('')
 const scrollArea = ref<HTMLElement | null>(null)
+const launcherButton = ref<HTMLButtonElement | null>(null)
+const composerInput = ref<HTMLTextAreaElement | null>(null)
 let streamController: AbortController | null = null
 
 const isBusy = computed(() => ['initializing', 'streaming', 'confirming', 'cancelling'].includes(state.value))
@@ -97,6 +99,8 @@ const open = async (): Promise<void> => {
   isOpen.value = true
   try {
     await ensureSession()
+    await nextTick()
+    composerInput.value?.focus()
   } catch (error) {
     state.value = 'error'
     errorMessage.value = error instanceof Error ? error.message : 'Le chat est indisponible'
@@ -105,6 +109,16 @@ const open = async (): Promise<void> => {
 
 const close = (): void => {
   isOpen.value = false
+  void nextTick(() => launcherButton.value?.focus())
+}
+
+const toggle = (): void => {
+  if (isOpen.value) close()
+  else void open()
+}
+
+const handleKeydown = (event: KeyboardEvent): void => {
+  if (event.key === 'Escape' && isOpen.value) close()
 }
 
 const temporaryMessage = (role: 'user' | 'assistant', content: string): ChatMessage => ({
@@ -230,34 +244,39 @@ const formatValue = (value: unknown): string => {
 
 const toolLabel = (name: string): string => toolLabels[name] ?? 'Action Rekipe'
 
-onBeforeUnmount(() => streamController?.abort())
+onMounted(() => window.addEventListener('keydown', handleKeydown))
+onBeforeUnmount(() => {
+  streamController?.abort()
+  window.removeEventListener('keydown', handleKeydown)
+})
 </script>
 
 <template>
   <button
-    v-if="!isOpen"
+    ref="launcherButton"
     type="button"
-    class="chat-launcher"
-    aria-label="Ouvrir l’assistant Rekipe"
-    title="Assistant Rekipe"
-    @click="open"
+    :class="['chat-launcher', { 'chat-launcher--active': isOpen }]"
+    :aria-label="isOpen ? 'Fermer l’assistant Rekipe' : 'Ouvrir l’assistant Rekipe'"
+    :aria-expanded="isOpen"
+    :title="isOpen ? 'Fermer l’assistant Rekipe' : 'Ouvrir l’assistant Rekipe'"
+    aria-controls="chat-panel"
+    @click="toggle"
   >
-    <span aria-hidden="true">✦</span>
-    <span class="chat-launcher__label">Assistant</span>
+    <svg v-if="!isOpen" class="chat-launcher__icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 5.75A2.75 2.75 0 0 1 6.75 3h10.5A2.75 2.75 0 0 1 20 5.75v7.5A2.75 2.75 0 0 1 17.25 16H10l-4.9 4.08A.68.68 0 0 1 4 19.56V5.75Z" />
+      <path d="M8 8.5h8M8 11.5h5" />
+    </svg>
+    <svg v-else class="chat-launcher__icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m7 7 10 10M17 7 7 17" />
+    </svg>
   </button>
 
   <Teleport to="body">
     <div v-if="isOpen" class="chat-layer">
-      <button
-        type="button"
-        class="chat-layer__backdrop"
-        aria-label="Fermer l’assistant"
-        @click="close"
-      ></button>
       <section
+        id="chat-panel"
         class="chat-panel"
         role="dialog"
-        aria-modal="true"
         aria-labelledby="chat-title"
       >
         <header class="chat-panel__header">
@@ -333,6 +352,7 @@ onBeforeUnmount(() => streamController?.abort())
             <label class="visually-hidden" for="chat-input">Votre message</label>
             <textarea
               id="chat-input"
+              ref="composerInput"
               v-model="draft"
               rows="2"
               maxlength="12000"
@@ -351,33 +371,38 @@ onBeforeUnmount(() => streamController?.abort())
 <style scoped>
 .chat-launcher {
   position: fixed;
-  z-index: 180;
+  z-index: 320;
   right: max(18px, env(safe-area-inset-right));
   bottom: max(18px, env(safe-area-inset-bottom));
-  min-height: 52px;
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  padding: 0 18px;
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  padding: 0;
   border: 1px solid color-mix(in srgb, var(--color-primary) 36%, var(--color-border));
-  border-radius: var(--radius-full);
+  border-radius: 50%;
   background: var(--color-primary);
   color: #fff;
   box-shadow: var(--shadow-lg);
-  font-weight: 760;
   cursor: pointer;
+  transition: transform 160ms ease, background 160ms ease, box-shadow 160ms ease;
 }
 
-.chat-launcher:hover { background: var(--color-primary-dark); }
+.chat-launcher:hover { transform: translateY(-2px); background: var(--color-primary-dark); box-shadow: var(--shadow-xl); }
+.chat-launcher--active { background: var(--color-primary-dark); }
 .chat-launcher:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 3px; }
-.chat-launcher > span:first-child { font-size: 1.15rem; }
+.chat-launcher__icon { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.chat-launcher__icon path:first-child { fill: color-mix(in srgb, currentColor 12%, transparent); }
+.chat-launcher--active .chat-launcher__icon path:first-child { fill: none; }
 
-.chat-layer { position: fixed; z-index: 300; inset: 0; }
-.chat-layer__backdrop { position: absolute; inset: 0; width: 100%; border: 0; background: var(--color-overlay); }
+.chat-layer { position: fixed; z-index: 300; inset: 0; pointer-events: none; }
 .chat-panel {
   position: absolute;
-  inset: 14px 14px 14px auto;
-  width: min(440px, calc(100vw - 28px));
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(88px, calc(env(safe-area-inset-bottom) + 76px));
+  width: min(430px, calc(100vw - 36px));
+  height: min(680px, calc(100dvh - 112px));
+  max-height: calc(100dvh - 112px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
@@ -385,6 +410,8 @@ onBeforeUnmount(() => streamController?.abort())
   border-radius: var(--radius-xl);
   background: var(--color-surface);
   box-shadow: var(--shadow-xl);
+  pointer-events: auto;
+  animation: chat-panel-in 160ms ease-out;
 }
 
 .chat-panel__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; border-bottom: 1px solid var(--color-border); }
@@ -428,17 +455,26 @@ onBeforeUnmount(() => streamController?.abort())
 .chat-composer button:disabled { opacity: .45; cursor: not-allowed; }
 .chat-spinner { width: 14px; height: 14px; display: inline-block; flex: 0 0 auto; border: 2px solid var(--color-secondary-dark); border-top-color: var(--color-primary); border-radius: 50%; animation: chat-spin .8s linear infinite; }
 @keyframes chat-spin { to { transform: rotate(360deg); } }
+@keyframes chat-panel-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
 
 @media (max-width: 620px) {
-  .chat-launcher { right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); width: 52px; padding: 0; justify-content: center; }
-  .chat-launcher__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
-  .chat-panel { inset: 0; width: 100%; border: 0; border-radius: 0; }
-  .chat-panel__header { padding-top: max(14px, env(safe-area-inset-top)); }
+  .chat-launcher { right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); width: 54px; height: 54px; }
+  .chat-panel {
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(78px, calc(env(safe-area-inset-bottom) + 68px));
+    left: max(10px, env(safe-area-inset-left));
+    width: auto;
+    height: min(72dvh, 620px);
+    min-height: min(420px, calc(100dvh - 96px));
+    max-height: calc(100dvh - 96px);
+    border-radius: var(--radius-xl);
+  }
   .chat-panel__messages { padding: 14px; }
   .chat-message { max-width: 92%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chat-spinner { animation: none; }
+  .chat-launcher { transition: none; }
+  .chat-panel, .chat-spinner { animation: none; }
 }
 </style>

@@ -4,6 +4,7 @@ import AppButton from '@/components/atoms/AppButton.vue'
 import { appConfig } from '@/config/env'
 import { chatService } from '@/services/chatService'
 import type { ChatEvent, ChatMessage, ChatSession, MutationProposal } from '@/types/chat'
+import { createClientUuid } from '@/utils/clientUuid'
 
 type UiState = 'idle' | 'initializing' | 'streaming' | 'confirming' | 'cancelling' | 'error'
 
@@ -123,7 +124,7 @@ const handleKeydown = (event: KeyboardEvent): void => {
 }
 
 const temporaryMessage = (role: 'user' | 'assistant', content: string): ChatMessage => ({
-  uuid: `local-${window.crypto.randomUUID()}`,
+  uuid: `local-${createClientUuid()}`,
   role,
   content,
   proposal_id: null,
@@ -175,27 +176,29 @@ const handleEvent = (event: ChatEvent, assistant: ChatMessage): void => {
 const send = async (): Promise<void> => {
   const content = draft.value.trim()
   if (!content || !canSend.value) return
-  await ensureSession()
-  if (!session.value) return
-
-  draft.value = ''
-  errorMessage.value = ''
-  actionNotice.value = ''
-  activeProposal.value = null
-  state.value = 'streaming'
-  progress.value = 'Rekipe prépare sa réponse…'
-  const user = temporaryMessage('user', content)
-  const assistant = temporaryMessage('assistant', '')
-  pendingAssistantId.value = assistant.uuid
-  messages.value.push(user, assistant)
-  await scrollToBottom()
-
-  streamController = new AbortController()
+  let assistant: ChatMessage | null = null
   try {
+    await ensureSession()
+    if (!session.value) throw new Error('La conversation n’a pas pu être ouverte')
+
+    draft.value = ''
+    errorMessage.value = ''
+    actionNotice.value = ''
+    activeProposal.value = null
+    state.value = 'streaming'
+    progress.value = 'Rekipe prépare sa réponse…'
+    const user = temporaryMessage('user', content)
+    const assistantMessage = temporaryMessage('assistant', '')
+    assistant = assistantMessage
+    pendingAssistantId.value = assistantMessage.uuid
+    messages.value.push(user, assistantMessage)
+    await scrollToBottom()
+
+    streamController = new AbortController()
     await chatService.streamMessage(
       session.value.uuid,
       content,
-      (event) => handleEvent(event, assistant),
+      (event) => handleEvent(event, assistantMessage),
       streamController.signal,
     )
     if (!errorMessage.value) {
@@ -205,7 +208,7 @@ const send = async (): Promise<void> => {
   } catch (error) {
     state.value = 'error'
     errorMessage.value = error instanceof Error ? error.message : 'Le chat est indisponible'
-    if (!assistant.content) assistant.content = 'Je n’ai pas pu terminer cette demande.'
+    if (assistant && !assistant.content) assistant.content = 'Je n’ai pas pu terminer cette demande.'
   } finally {
     streamController = null
     pendingAssistantId.value = null

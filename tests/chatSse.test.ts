@@ -82,6 +82,8 @@ test('keeps mutation confirmation visible and responsive', async () => {
   assert.match(component, /Rekipe prépare sa réponse/)
   assert.match(component, /pendingAssistantId/)
   assert.match(component, /@keyframes chat-dot/)
+  assert.match(component, /createClientUuid/)
+  assert.doesNotMatch(component, /crypto\.randomUUID/)
   assert.doesNotMatch(component, /chat-layer__backdrop/)
   assert.doesNotMatch(component, /aria-modal="true"/)
   assert.match(app, /<ChatAssistant \/>/)

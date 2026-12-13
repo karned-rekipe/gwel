@@ -39,6 +39,7 @@ test('declares PWA metadata in the document and never caches API responses', asy
   assert.match(index, /rel="manifest" href="\/manifest\.webmanifest"/)
   assert.match(index, /rel="apple-touch-icon"/)
   assert.match(serviceWorker, /url\.pathname\.startsWith\('\/api\/'\)/)
+  assert.match(serviceWorker, /url\.pathname === '\/runtime-config\.js'/)
 })
 
 test('serves the manifest as JSON and always revalidates PWA control files', async () => {

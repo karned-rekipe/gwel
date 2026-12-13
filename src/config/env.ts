@@ -1,3 +1,5 @@
+import { loadRuntimeConfig } from './runtimeConfig'
+
 const readString = (value: string | undefined, fallback: string): string =>
   value && value.trim() ? value.trim() : fallback
 
@@ -9,13 +11,27 @@ const readBoolean = (value: string | undefined, fallback: boolean): boolean => {
   return value.toLowerCase() === 'true'
 }
 
+const runtimeConfig = loadRuntimeConfig()
+
 export const appConfig = {
-  tenantUri: readString(import.meta.env.VITE_TENANT_URI, 'foyer-demo'),
+  tenantUri: readString(
+    runtimeConfig.tenantUri,
+    readString(import.meta.env.VITE_TENANT_URI, 'foyer-demo'),
+  ),
   authDisabled: readBoolean(import.meta.env.VITE_AUTH_DISABLED, true),
   keycloak: {
-    baseUrl: readString(import.meta.env.VITE_KEYCLOAK_BASE_URL, 'http://127.0.0.1:5990'),
-    realm: readString(import.meta.env.VITE_KEYCLOAK_REALM, 'rekipe'),
-    clientId: readString(import.meta.env.VITE_KEYCLOAK_CLIENT_ID, 'gwel'),
+    baseUrl: readString(
+      runtimeConfig.keycloak?.baseUrl,
+      readString(import.meta.env.VITE_KEYCLOAK_BASE_URL, 'http://127.0.0.1:5990'),
+    ),
+    realm: readString(
+      runtimeConfig.keycloak?.realm,
+      readString(import.meta.env.VITE_KEYCLOAK_REALM, 'rekipe'),
+    ),
+    clientId: readString(
+      runtimeConfig.keycloak?.clientId,
+      readString(import.meta.env.VITE_KEYCLOAK_CLIENT_ID, 'gwel'),
+    ),
   },
   services: {
     recipeApiBaseUrl: readString(import.meta.env.VITE_RECIPE_API_BASE_URL, '/api/recipe'),

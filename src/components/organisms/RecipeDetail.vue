@@ -4,6 +4,10 @@ import { useRouter } from 'vue-router'
 import AppToast from '@/components/atoms/AppToast.vue'
 import IconActionButton from '@/components/resources/IconActionButton.vue'
 import RecipeAIProcessingOverlay from '@/components/organisms/RecipeAIProcessingOverlay.vue'
+import {
+  buildRecipeDetailGroups,
+  getMainRecipeItems,
+} from '@/components/organisms/recipeDetailGroups'
 import { useRecipeAIProgress } from '@/composables/useRecipeAIProgress'
 import { useEnrichRecipeWithAI, useGenerateRecipeImage } from '@/composables/useRecipeQueries'
 import { aiRecipeService } from '@/services/aiRecipeService'
@@ -50,6 +54,21 @@ const recipeEquipment = computed(() => props.recipe.equipment ?? [])
 const recipeSteps = computed(() => props.recipe.steps ?? [])
 const recipeSources = computed(() => props.recipe.sources ?? [])
 const recipeComponents = computed(() => props.recipe.components ?? [])
+const ingredientGroups = computed(() => buildRecipeDetailGroups(
+  getMainRecipeItems(recipeIngredients.value),
+  recipeComponents.value,
+  (component) => component.ingredients ?? [],
+))
+const equipmentGroups = computed(() => buildRecipeDetailGroups(
+  recipeEquipment.value,
+  recipeComponents.value,
+  (component) => component.equipment ?? [],
+))
+const stepGroups = computed(() => buildRecipeDetailGroups(
+  getMainRecipeItems(recipeSteps.value),
+  recipeComponents.value,
+  (component) => component.steps ?? [],
+))
 const scoreSlots = [1, 2, 3, 4, 5]
 const accentPalette = ref<RecipeAccentPalette>({ ...DEFAULT_RECIPE_ACCENT })
 let accentRequest = 0
@@ -344,108 +363,93 @@ const handleWishlistToggle = (): void => {
     <div class="recipe-detail__grid">
       <section class="recipe-detail__section">
         <h2>Ingrédients</h2>
-        <ul class="recipe-detail__ingredients">
-          <li v-for="ingredient in recipeIngredients" :key="ingredient.ingredient_uuid">
-            <span class="recipe-detail__qty">{{ ingredient.quantity }}</span>
-            <span class="recipe-detail__unit">{{ ingredient.unit }}</span>
-            <router-link :to="{ name: 'ingredients-detail', params: { id: ingredient.ingredient_uuid } }">
-              {{ ingredient.name }}
-            </router-link>
-          </li>
-        </ul>
+        <div class="recipe-detail__groups">
+          <section v-for="group in ingredientGroups" :key="group.key" class="recipe-detail__group">
+            <header v-if="group.label" class="recipe-detail__group-head">
+              <strong>{{ group.label }}</strong>
+              <span v-if="group.multiplier !== null">x{{ group.multiplier }}</span>
+            </header>
+            <ul v-if="group.items.length" class="recipe-detail__ingredients">
+              <li v-for="(ingredient, index) in group.items" :key="`${group.key}-${ingredient.ingredient_uuid}-${index}`">
+                <span class="recipe-detail__qty">{{ ingredient.quantity }}</span>
+                <span class="recipe-detail__unit">{{ ingredient.unit }}</span>
+                <router-link :to="{ name: 'ingredients-detail', params: { id: ingredient.ingredient_uuid } }">
+                  {{ ingredient.name }}
+                </router-link>
+              </li>
+            </ul>
+            <p v-else class="recipe-detail__empty">Aucun ingrédient renseigné.</p>
+          </section>
+        </div>
       </section>
 
       <section class="recipe-detail__section">
         <h2>Ustensiles</h2>
-        <ul v-if="recipeEquipment.length" class="recipe-detail__equipment">
-          <li v-for="equipment in recipeEquipment" :key="equipment.equipment_uuid">
-            <span>{{ equipment.quantity ? `${equipment.quantity}x` : '1x' }}</span>
-            <router-link :to="{ name: 'equipment-detail', params: { id: equipment.equipment_uuid } }">
-              {{ equipment.name }}
-            </router-link>
-          </li>
-        </ul>
-        <p v-else class="recipe-detail__empty">Aucun ustensile renseigné.</p>
+        <div class="recipe-detail__groups">
+          <section v-for="group in equipmentGroups" :key="group.key" class="recipe-detail__group">
+            <header v-if="group.label" class="recipe-detail__group-head">
+              <strong>{{ group.label }}</strong>
+              <span v-if="group.multiplier !== null">x{{ group.multiplier }}</span>
+            </header>
+            <ul v-if="group.items.length" class="recipe-detail__equipment">
+              <li v-for="(equipment, index) in group.items" :key="`${group.key}-${equipment.equipment_uuid}-${index}`">
+                <span>{{ equipment.quantity ? `${equipment.quantity}x` : '1x' }}</span>
+                <router-link :to="{ name: 'equipment-detail', params: { id: equipment.equipment_uuid } }">
+                  {{ equipment.name }}
+                </router-link>
+              </li>
+            </ul>
+            <p v-else class="recipe-detail__empty">Aucun ustensile renseigné.</p>
+          </section>
+        </div>
       </section>
 
       <section class="recipe-detail__section recipe-detail__section--preparation recipe-detail__section--wide">
         <h2>Préparation</h2>
-        <ol class="recipe-detail__steps">
-          <li v-for="(step, index) in recipeSteps" :key="step.uuid ?? `${step.name}-${index}`">
-            <span class="recipe-detail__step-index">{{ index + 1 }}</span>
-            <div class="recipe-detail__step-body">
-              <header class="recipe-detail__step-head">
-                <h3>{{ step.name }}</h3>
-                <div class="recipe-detail__step-times" aria-label="Temps de l'étape">
-                  <span
-                    v-for="time in stepTimeItems(step)"
-                    :key="`${step.uuid ?? index}-${time.key}`"
-                    class="recipe-detail__step-time"
-                    :aria-label="`${time.label} ${time.value}`"
-                    :title="time.label"
-                  >
-                    <span class="recipe-detail__step-time-icon" :class="`recipe-detail__step-time-icon--${time.key}`" aria-hidden="true">
-                      <svg v-if="time.key === 'preparation'" viewBox="0 0 16 16" fill="none">
-                        <path d="M4 2v6.5a2 2 0 1 0 4 0V2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-                        <path d="M6 2v13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-                        <path d="M11.5 2v13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-                        <path d="M11.5 2c1.35 1.25 1.9 2.75 1.65 4.5-.17 1.2-.72 2.18-1.65 2.95" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-                      </svg>
-                      <svg v-else-if="time.key === 'cooking'" viewBox="0 0 16 16" fill="none">
-                        <path d="M8 14c2.4 0 4.25-1.6 4.25-3.95 0-1.72-.88-2.9-2.08-4.08-.58-.58-1-1.3-1.23-2.12C7.2 4.8 5.75 6.43 5.75 8.42c-.55-.38-.95-.88-1.2-1.52-.5.85-.8 1.8-.8 2.92C3.75 12.27 5.6 14 8 14Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
-                      </svg>
-                      <svg v-else viewBox="0 0 16 16" fill="none">
-                        <path d="M11.8 11.9A5.2 5.2 0 0 1 6.1 4.2 5.25 5.25 0 1 0 11.8 11.9Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
-                      </svg>
-                    </span>
-                    <span>{{ time.value }}</span>
-                  </span>
-                </div>
-              </header>
-              <p>{{ step.description }}</p>
-            </div>
-          </li>
-        </ol>
-      </section>
-
-      <section v-if="recipeComponents.length" class="recipe-detail__section recipe-detail__section--wide">
-        <h2>Sous-recettes</h2>
-        <div class="recipe-detail__components">
-          <article
-            v-for="component in recipeComponents"
-            :key="component.uuid"
-            class="recipe-detail__component"
-          >
-            <header class="recipe-detail__component-head">
-              <h3>{{ component.label }}</h3>
-              <span>x{{ component.servings_multiplier }}</span>
+        <div class="recipe-detail__groups">
+          <section v-for="group in stepGroups" :key="group.key" class="recipe-detail__group">
+            <header v-if="group.label" class="recipe-detail__group-head">
+              <strong>{{ group.label }}</strong>
+              <span v-if="group.multiplier !== null">x{{ group.multiplier }}</span>
             </header>
-
-            <div class="recipe-detail__component-grid">
-              <div>
-                <h4>Ingrédients</h4>
-                <ul class="recipe-detail__ingredients recipe-detail__ingredients--compact">
-                  <li v-for="ingredient in component.ingredients" :key="`${component.uuid}-${ingredient.ingredient_uuid}`">
-                    <span class="recipe-detail__qty">{{ ingredient.quantity }}</span>
-                    <span class="recipe-detail__unit">{{ ingredient.unit }}</span>
-                    <router-link :to="{ name: 'ingredients-detail', params: { id: ingredient.ingredient_uuid } }">
-                      {{ ingredient.name }}
-                    </router-link>
-                  </li>
-                </ul>
-              </div>
-
-              <div>
-                <h4>Étapes</h4>
-                <ol class="recipe-detail__component-steps">
-                  <li v-for="step in component.steps" :key="step.uuid ?? `${component.uuid}-${step.rank}`">
-                    <strong>{{ step.rank }}. {{ step.name }}</strong>
-                    <p v-if="step.description">{{ step.description }}</p>
+            <ol v-if="group.items.length" class="recipe-detail__steps">
+              <li v-for="(step, index) in group.items" :key="step.uuid ?? `${group.key}-${step.name}-${index}`">
+                <span class="recipe-detail__step-index">{{ index + 1 }}</span>
+                <div class="recipe-detail__step-body">
+                  <header class="recipe-detail__step-head">
+                    <h3>{{ step.name }}</h3>
+                    <div class="recipe-detail__step-times" aria-label="Temps de l'étape">
+                      <span
+                        v-for="time in stepTimeItems(step)"
+                        :key="`${group.key}-${step.uuid ?? index}-${time.key}`"
+                        class="recipe-detail__step-time"
+                        :aria-label="`${time.label} ${time.value}`"
+                        :title="time.label"
+                      >
+                        <span class="recipe-detail__step-time-icon" :class="`recipe-detail__step-time-icon--${time.key}`" aria-hidden="true">
+                          <svg v-if="time.key === 'preparation'" viewBox="0 0 16 16" fill="none">
+                            <path d="M4 2v6.5a2 2 0 1 0 4 0V2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                            <path d="M6 2v13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                            <path d="M11.5 2v13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                            <path d="M11.5 2c1.35 1.25 1.9 2.75 1.65 4.5-.17 1.2-.72 2.18-1.65 2.95" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                          </svg>
+                          <svg v-else-if="time.key === 'cooking'" viewBox="0 0 16 16" fill="none">
+                            <path d="M8 14c2.4 0 4.25-1.6 4.25-3.95 0-1.72-.88-2.9-2.08-4.08-.58-.58-1-1.3-1.23-2.12C7.2 4.8 5.75 6.43 5.75 8.42c-.55-.38-.95-.88-1.2-1.52-.5.85-.8 1.8-.8 2.92C3.75 12.27 5.6 14 8 14Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                          </svg>
+                          <svg v-else viewBox="0 0 16 16" fill="none">
+                            <path d="M11.8 11.9A5.2 5.2 0 0 1 6.1 4.2 5.25 5.25 0 1 0 11.8 11.9Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                          </svg>
+                        </span>
+                        <span>{{ time.value }}</span>
+                      </span>
+                    </div>
+                  </header>
+                  <p v-if="step.description">{{ step.description }}</p>
+                </div>
                   </li>
                 </ol>
-              </div>
-            </div>
-          </article>
+            <p v-else class="recipe-detail__empty">Aucune étape renseignée.</p>
+          </section>
         </div>
       </section>
 
@@ -1011,57 +1015,39 @@ const handleWishlistToggle = (): void => {
   gap: 6px;
 }
 
-.recipe-detail__components {
+.recipe-detail__groups {
   display: grid;
-  gap: 14px;
+  gap: 18px;
 }
 
-.recipe-detail__component {
-  padding: 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-muted);
+.recipe-detail__group + .recipe-detail__group {
+  padding-top: 18px;
+  border-top: 1px solid color-mix(in srgb, var(--recipe-accent) 18%, var(--color-border));
 }
 
-.recipe-detail__component-head {
+.recipe-detail__group-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
-.recipe-detail__component-head h3,
-.recipe-detail__component-grid h4 {
-  margin: 0;
+.recipe-detail__group-head strong {
+  color: var(--color-text-primary);
+  font-size: 1rem;
+  font-weight: 780;
+  line-height: 1.35;
 }
 
-.recipe-detail__component-head span {
-  color: var(--color-text-secondary);
-  font-weight: 650;
-}
-
-.recipe-detail__component-grid {
-  display: grid;
-  gap: 16px;
-}
-
-.recipe-detail__ingredients--compact li {
-  grid-template-columns: 58px 48px minmax(0, 1fr);
-}
-
-.recipe-detail__component-steps {
-  margin: 10px 0 0;
-  padding-left: 18px;
-  color: var(--color-text-secondary);
-}
-
-.recipe-detail__component-steps li + li {
-  margin-top: 10px;
-}
-
-.recipe-detail__component-steps p {
-  margin: 4px 0 0;
+.recipe-detail__group-head span {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border-radius: var(--radius-full);
+  background: var(--recipe-accent-soft);
+  color: var(--recipe-accent);
+  font-size: 0.75rem;
+  font-weight: 750;
 }
 
 .recipe-detail__sources li {
@@ -1108,10 +1094,6 @@ const handleWishlistToggle = (): void => {
 
   .recipe-detail__grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .recipe-detail__component-grid {
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   }
 
   .recipe-detail__section--wide {

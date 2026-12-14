@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { membersForIds, initialsFor, textColorFor } from '@/components/planning/memberDisplay'
+import {
+  buildEquipmentPreparationGroups,
+  buildProjectedPreparationGroups,
+  flattenPreparationGroups,
+} from '@/components/planning/mealPreparationGroups'
 import type { HouseholdMember } from '@/types/householdMember'
 import type {
   MealItem,
@@ -95,9 +100,30 @@ const setAllCompleted = (
   persist({ ...progress.value, [field]: allCompleted ? [] : [...ids] })
 }
 
-const ingredientIds = computed(() => props.recipe.ingredients.map(ingredientPreparationId))
-const equipmentIds = computed(() => props.recipe.equipment.map(equipmentPreparationId))
-const stepIds = computed(() => props.recipe.steps.map(stepPreparationId))
+const ingredientGroups = computed(() => buildProjectedPreparationGroups(
+  props.recipe.ingredients,
+  props.recipe.components ?? [],
+))
+const equipmentGroups = computed(() => buildEquipmentPreparationGroups(
+  props.recipe.equipment,
+  props.recipe.components ?? [],
+))
+const stepGroups = computed(() => buildProjectedPreparationGroups(
+  props.recipe.steps,
+  props.recipe.components ?? [],
+))
+const ingredientEntries = computed(() => flattenPreparationGroups(ingredientGroups.value))
+const equipmentEntries = computed(() => flattenPreparationGroups(equipmentGroups.value))
+const stepEntries = computed(() => flattenPreparationGroups(stepGroups.value))
+const ingredientIds = computed(() => ingredientEntries.value.map(({ item: ingredient, sourceIndex }) => (
+  ingredientPreparationId(ingredient, sourceIndex)
+)))
+const equipmentIds = computed(() => equipmentEntries.value.map(({ item: equipment, sourceIndex }) => (
+  equipmentPreparationId(equipment, sourceIndex)
+)))
+const stepIds = computed(() => stepEntries.value.map(({ item: step, sourceIndex }) => (
+  stepPreparationId(step, sourceIndex)
+)))
 
 const allIngredientsCompleted = computed(() => (
   ingredientIds.value.length > 0
@@ -407,29 +433,37 @@ onBeforeUnmount(() => {
             {{ allIngredientsCompleted ? 'Tout décocher' : 'Tout cocher' }}
           </button>
         </header>
-        <ul v-if="recipe.ingredients.length" class="meal-preparation__checklist">
-          <li
-            v-for="(ingredient, index) in recipe.ingredients"
-            :key="ingredientPreparationId(ingredient, index)"
-            :class="{ 'is-completed': progress.completed_ingredient_ids.includes(ingredientPreparationId(ingredient, index)) }"
-          >
-            <label
-              @pointerdown.stop
-              @click.stop.prevent="toggleCompleted('completed_ingredient_ids', ingredientPreparationId(ingredient, index))"
-            >
-              <input
-                type="checkbox"
-                :checked="progress.completed_ingredient_ids.includes(ingredientPreparationId(ingredient, index))"
-              />
-              <span class="meal-preparation__check" aria-hidden="true">✓</span>
-              <span class="meal-preparation__quantity">
-                <strong>{{ scaledQuantity(ingredient.quantity) }}</strong>
-                {{ ingredient.unit }}
-              </span>
-              <span>{{ ingredient.name }}</span>
-            </label>
-          </li>
-        </ul>
+        <div v-if="ingredientEntries.length" class="meal-preparation__groups">
+          <section v-for="group in ingredientGroups" :key="group.key" class="meal-preparation__group">
+            <header v-if="group.label" class="meal-preparation__group-header">
+              <strong>{{ group.label }}</strong>
+              <span v-if="group.multiplier !== null">x{{ group.multiplier }}</span>
+            </header>
+            <ul v-if="group.items.length" class="meal-preparation__checklist">
+              <li
+                v-for="entry in group.items"
+                :key="ingredientPreparationId(entry.item, entry.sourceIndex)"
+                :class="{ 'is-completed': progress.completed_ingredient_ids.includes(ingredientPreparationId(entry.item, entry.sourceIndex)) }"
+              >
+                <label
+                  @pointerdown.stop
+                  @click.stop.prevent="toggleCompleted('completed_ingredient_ids', ingredientPreparationId(entry.item, entry.sourceIndex))"
+                >
+                  <input
+                    type="checkbox"
+                    :checked="progress.completed_ingredient_ids.includes(ingredientPreparationId(entry.item, entry.sourceIndex))"
+                  />
+                  <span class="meal-preparation__check" aria-hidden="true">✓</span>
+                  <span class="meal-preparation__quantity">
+                    <strong>{{ scaledQuantity(entry.item.quantity) }}</strong>
+                    {{ entry.item.unit }}
+                  </span>
+                  <span>{{ entry.item.name }}</span>
+                </label>
+              </li>
+            </ul>
+          </section>
+        </div>
         <p v-else class="meal-preparation__empty">Aucun ingrédient renseigné.</p>
       </section>
 
@@ -448,26 +482,34 @@ onBeforeUnmount(() => {
             {{ allEquipmentCompleted ? 'Tout décocher' : 'Tout cocher' }}
           </button>
         </header>
-        <ul v-if="recipe.equipment.length" class="meal-preparation__checklist">
-          <li
-            v-for="(equipment, index) in recipe.equipment"
-            :key="equipmentPreparationId(equipment, index)"
-            :class="{ 'is-completed': progress.completed_equipment_ids.includes(equipmentPreparationId(equipment, index)) }"
-          >
-            <label
-              @pointerdown.stop
-              @click.stop.prevent="toggleCompleted('completed_equipment_ids', equipmentPreparationId(equipment, index))"
-            >
-              <input
-                type="checkbox"
-                :checked="progress.completed_equipment_ids.includes(equipmentPreparationId(equipment, index))"
-              />
-              <span class="meal-preparation__check" aria-hidden="true">✓</span>
-              <span class="meal-preparation__quantity"><strong>{{ equipment.quantity ?? 1 }}×</strong></span>
-              <span>{{ equipment.name }}</span>
-            </label>
-          </li>
-        </ul>
+        <div v-if="equipmentEntries.length" class="meal-preparation__groups">
+          <section v-for="group in equipmentGroups" :key="group.key" class="meal-preparation__group">
+            <header v-if="group.label" class="meal-preparation__group-header">
+              <strong>{{ group.label }}</strong>
+              <span v-if="group.multiplier !== null">x{{ group.multiplier }}</span>
+            </header>
+            <ul v-if="group.items.length" class="meal-preparation__checklist">
+              <li
+                v-for="entry in group.items"
+                :key="equipmentPreparationId(entry.item, entry.sourceIndex)"
+                :class="{ 'is-completed': progress.completed_equipment_ids.includes(equipmentPreparationId(entry.item, entry.sourceIndex)) }"
+              >
+                <label
+                  @pointerdown.stop
+                  @click.stop.prevent="toggleCompleted('completed_equipment_ids', equipmentPreparationId(entry.item, entry.sourceIndex))"
+                >
+                  <input
+                    type="checkbox"
+                    :checked="progress.completed_equipment_ids.includes(equipmentPreparationId(entry.item, entry.sourceIndex))"
+                  />
+                  <span class="meal-preparation__check" aria-hidden="true">✓</span>
+                  <span class="meal-preparation__quantity"><strong>{{ entry.item.quantity ?? 1 }}×</strong></span>
+                  <span>{{ entry.item.name }}</span>
+                </label>
+              </li>
+            </ul>
+          </section>
+        </div>
         <p v-else class="meal-preparation__empty">Aucun ustensile renseigné.</p>
       </section>
 
@@ -487,109 +529,117 @@ onBeforeUnmount(() => {
           </button>
         </header>
 
-        <ol v-if="recipe.steps.length" class="meal-preparation__steps">
-          <li
-            v-for="(step, index) in recipe.steps"
-            :key="stepPreparationId(step, index)"
-            :class="{
-              'is-completed': progress.completed_step_ids.includes(stepPreparationId(step, index)),
-              'is-ringing': timerDefinitionsFor(step, index).some((timer) => timerFor(timer.id)?.status === 'ringing'),
-            }"
-          >
-            <div class="meal-preparation__step-main">
-              <label
-                class="meal-preparation__step-check"
-                @pointerdown.stop
-                @click.stop.prevent="toggleCompleted('completed_step_ids', stepPreparationId(step, index))"
-              >
-                <input
-                  type="checkbox"
-                  :checked="progress.completed_step_ids.includes(stepPreparationId(step, index))"
-                />
-                <span class="meal-preparation__check" aria-hidden="true">✓</span>
-                <span class="meal-preparation__step-number">{{ index + 1 }}</span>
-                <span>
-                  <strong>{{ step.name }}</strong>
-                  <small v-if="step.description">{{ step.description }}</small>
-                </span>
-              </label>
-            </div>
-
-            <div v-if="timerDefinitionsFor(step, index).length" class="meal-preparation__timers">
-              <article
-                v-for="timer in timerDefinitionsFor(step, index)"
-                :key="timer.id"
-                class="meal-preparation__timer"
+        <div v-if="stepEntries.length" class="meal-preparation__groups meal-preparation__groups--steps">
+          <section v-for="group in stepGroups" :key="group.key" class="meal-preparation__group">
+            <header v-if="group.label" class="meal-preparation__group-header">
+              <strong>{{ group.label }}</strong>
+              <span v-if="group.multiplier !== null">x{{ group.multiplier }}</span>
+            </header>
+            <ol v-if="group.items.length" class="meal-preparation__steps">
+              <li
+                v-for="(entry, groupIndex) in group.items"
+                :key="stepPreparationId(entry.item, entry.sourceIndex)"
                 :class="{
-                  'is-running': timerFor(timer.id)?.status === 'running',
-                  'is-ringing': timerFor(timer.id)?.status === 'ringing',
-                  'is-completed': timerFor(timer.id)?.status === 'completed',
+                  'is-completed': progress.completed_step_ids.includes(stepPreparationId(entry.item, entry.sourceIndex)),
+                  'is-ringing': timerDefinitionsFor(entry.item, entry.sourceIndex).some((timer) => timerFor(timer.id)?.status === 'ringing'),
                 }"
-                :aria-label="`${timer.label}, durée initiale ${formatInitialDuration(timer.durationSeconds)}, ${timerTimeAriaLabel(timer)}, ${timerStateLabel(timer)}`"
               >
-                <div class="meal-preparation__timer-copy">
-                  <div class="meal-preparation__timer-label">
-                    <span>{{ timer.label }}</span>
-                    <small :aria-label="`Durée initiale : ${formatInitialDuration(timer.durationSeconds)}`">
-                      {{ formatInitialDuration(timer.durationSeconds) }}
-                    </small>
-                  </div>
-                  <span class="meal-preparation__timer-progress" aria-hidden="true">
-                    <span :style="{ width: `${displayedProgress(timer)}%` }"></span>
-                  </span>
+                <div class="meal-preparation__step-main">
+                  <label
+                    class="meal-preparation__step-check"
+                    @pointerdown.stop
+                    @click.stop.prevent="toggleCompleted('completed_step_ids', stepPreparationId(entry.item, entry.sourceIndex))"
+                  >
+                    <input
+                      type="checkbox"
+                      :checked="progress.completed_step_ids.includes(stepPreparationId(entry.item, entry.sourceIndex))"
+                    />
+                    <span class="meal-preparation__check" aria-hidden="true">✓</span>
+                    <span class="meal-preparation__step-number">{{ groupIndex + 1 }}</span>
+                    <span>
+                      <strong>{{ entry.item.name }}</strong>
+                      <small v-if="entry.item.description">{{ entry.item.description }}</small>
+                    </span>
+                  </label>
                 </div>
-                <div class="meal-preparation__timer-readout">
-                  <strong aria-live="polite">{{ timerDisplayValue(timer) }}</strong>
-                  <span class="meal-preparation__timer-state" aria-live="assertive">
-                    {{ timerStateLabel(timer) }}
-                  </span>
+
+                <div v-if="timerDefinitionsFor(entry.item, entry.sourceIndex).length" class="meal-preparation__timers">
+                  <article
+                    v-for="timer in timerDefinitionsFor(entry.item, entry.sourceIndex)"
+                    :key="timer.id"
+                    class="meal-preparation__timer"
+                    :class="{
+                      'is-running': timerFor(timer.id)?.status === 'running',
+                      'is-ringing': timerFor(timer.id)?.status === 'ringing',
+                      'is-completed': timerFor(timer.id)?.status === 'completed',
+                    }"
+                    :aria-label="`${timer.label}, durée initiale ${formatInitialDuration(timer.durationSeconds)}, ${timerTimeAriaLabel(timer)}, ${timerStateLabel(timer)}`"
+                  >
+                    <div class="meal-preparation__timer-copy">
+                      <div class="meal-preparation__timer-label">
+                        <span>{{ timer.label }}</span>
+                        <small :aria-label="`Durée initiale : ${formatInitialDuration(timer.durationSeconds)}`">
+                          {{ formatInitialDuration(timer.durationSeconds) }}
+                        </small>
+                      </div>
+                      <span class="meal-preparation__timer-progress" aria-hidden="true">
+                        <span :style="{ width: `${displayedProgress(timer)}%` }"></span>
+                      </span>
+                    </div>
+                    <div class="meal-preparation__timer-readout">
+                      <strong aria-live="polite">{{ timerDisplayValue(timer) }}</strong>
+                      <span class="meal-preparation__timer-state" aria-live="assertive">
+                        {{ timerStateLabel(timer) }}
+                      </span>
+                    </div>
+                    <div class="meal-preparation__timer-actions">
+                      <button
+                        v-if="timerFor(timer.id)?.status !== 'running' && timerFor(timer.id)?.status !== 'ringing'"
+                        type="button"
+                        class="meal-preparation__timer-action meal-preparation__timer-action--primary"
+                        :aria-label="timerFor(timer.id)?.status === 'paused' ? `Reprendre le minuteur ${timer.label}` : `Démarrer le minuteur ${timer.label}`"
+                        :title="timerFor(timer.id)?.status === 'paused' ? 'Reprendre' : 'Démarrer'"
+                        @click="startTimer(timer)"
+                      >
+                        <span aria-hidden="true">▶</span>
+                      </button>
+                      <button
+                        v-if="timerFor(timer.id)?.status === 'running'"
+                        type="button"
+                        class="meal-preparation__timer-action meal-preparation__timer-action--primary"
+                        :aria-label="`Mettre en pause le minuteur ${timer.label}`"
+                        title="Pause"
+                        @click="pauseTimer(timer)"
+                      >
+                        <span aria-hidden="true">Ⅱ</span>
+                      </button>
+                      <button
+                        v-if="timerFor(timer.id)?.status === 'ringing'"
+                        type="button"
+                        class="meal-preparation__timer-action meal-preparation__alarm-stop"
+                        :aria-label="`Arrêter l’alarme du minuteur ${timer.label}`"
+                        title="Arrêter l’alarme"
+                        @click="dismissTimer(timer)"
+                      >
+                        <span aria-hidden="true">■</span>
+                      </button>
+                      <button
+                        v-if="timerFor(timer.id)"
+                        type="button"
+                        class="meal-preparation__timer-action meal-preparation__timer-reset"
+                        :aria-label="`Réinitialiser le minuteur ${timer.label}`"
+                        title="Réinitialiser"
+                        @click="resetTimer(timer)"
+                      >
+                        <span aria-hidden="true">■</span>
+                      </button>
+                    </div>
+                  </article>
                 </div>
-                <div class="meal-preparation__timer-actions">
-                  <button
-                    v-if="timerFor(timer.id)?.status !== 'running' && timerFor(timer.id)?.status !== 'ringing'"
-                    type="button"
-                    class="meal-preparation__timer-action meal-preparation__timer-action--primary"
-                    :aria-label="timerFor(timer.id)?.status === 'paused' ? `Reprendre le minuteur ${timer.label}` : `Démarrer le minuteur ${timer.label}`"
-                    :title="timerFor(timer.id)?.status === 'paused' ? 'Reprendre' : 'Démarrer'"
-                    @click="startTimer(timer)"
-                  >
-                    <span aria-hidden="true">▶</span>
-                  </button>
-                  <button
-                    v-if="timerFor(timer.id)?.status === 'running'"
-                    type="button"
-                    class="meal-preparation__timer-action meal-preparation__timer-action--primary"
-                    :aria-label="`Mettre en pause le minuteur ${timer.label}`"
-                    title="Pause"
-                    @click="pauseTimer(timer)"
-                  >
-                    <span aria-hidden="true">Ⅱ</span>
-                  </button>
-                  <button
-                    v-if="timerFor(timer.id)?.status === 'ringing'"
-                    type="button"
-                    class="meal-preparation__timer-action meal-preparation__alarm-stop"
-                    :aria-label="`Arrêter l’alarme du minuteur ${timer.label}`"
-                    title="Arrêter l’alarme"
-                    @click="dismissTimer(timer)"
-                  >
-                    <span aria-hidden="true">■</span>
-                  </button>
-                  <button
-                    v-if="timerFor(timer.id)"
-                    type="button"
-                    class="meal-preparation__timer-action meal-preparation__timer-reset"
-                    :aria-label="`Réinitialiser le minuteur ${timer.label}`"
-                    title="Réinitialiser"
-                    @click="resetTimer(timer)"
-                  >
-                    <span aria-hidden="true">■</span>
-                  </button>
-                </div>
-              </article>
-            </div>
-          </li>
-        </ol>
+              </li>
+            </ol>
+          </section>
+        </div>
         <p v-else class="meal-preparation__empty">Aucune étape renseignée.</p>
       </section>
     </div>
@@ -773,6 +823,51 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 18px;
   margin-bottom: 20px;
+}
+
+.meal-preparation__groups {
+  display: grid;
+  gap: 18px;
+}
+
+.meal-preparation__group { min-width: 0; }
+.meal-preparation__group + .meal-preparation__group {
+  padding-top: 18px;
+  border-top: 1px solid #ded7cc;
+}
+
+.meal-preparation__group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.meal-preparation__group-header strong {
+  color: var(--color-text-primary);
+  font-size: 1rem;
+  font-weight: 780;
+  line-height: 1.35;
+}
+
+.meal-preparation__group-header span {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--preparation-accent-soft);
+  color: var(--preparation-accent);
+  font-size: 0.75rem;
+  font-weight: 750;
+}
+
+.meal-preparation__groups--steps { gap: 28px; }
+.meal-preparation__groups--steps .meal-preparation__group + .meal-preparation__group {
+  padding-top: 28px;
+}
+.meal-preparation__groups--steps .meal-preparation__group-header {
+  margin-bottom: 14px;
+  padding-inline: 6px;
 }
 
 .meal-preparation__toggle-all {

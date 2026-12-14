@@ -49,6 +49,10 @@ const mealLabels = computed<Record<string, string>>(() => Object.fromEntries(
   (preferencesStore.current?.meal_slots ?? []).map((slot) => [slot.code, slot.label]),
 ))
 
+const mealSlotTimes = computed<Record<string, string>>(() => Object.fromEntries(
+  (preferencesStore.current?.meal_slots ?? []).map((slot) => [slot.code, (slot.local_time || '').slice(0, 5)]),
+))
+
 const availableMealSlots = computed(() => resolveMealSlotDefinitions(
   preferencesStore.current?.meal_slots ?? [],
   store.current?.slots ?? [],
@@ -114,6 +118,7 @@ onMounted(async () => {
       <MealPlanWeekGrid
         :plan="store.current"
         :meal-labels="mealLabels"
+        :meal-slot-times="mealSlotTimes"
         :visible-slot-codes="activeMealSlotCodes"
         :household-members="membersStore.members"
         :uses-named-members="true"

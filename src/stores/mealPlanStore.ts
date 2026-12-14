@@ -183,6 +183,8 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
       recipe_status: null,
       recipe_modified: false,
       preparation_progress: payload.preparation_progress ?? null,
+      service_time: payload.service_time ?? null,
+      service_at: null,
       ingredient_uuid: payload.ingredient_uuid ?? null,
       ingredient_name: payload.ingredient_name ?? null,
       ingredient_quantity: payload.ingredient_quantity ?? null,

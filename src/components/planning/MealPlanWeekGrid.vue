@@ -8,6 +8,7 @@ import type { MealPlanRead, MealSlot, SlotPatchOperation } from '@/types/mealPla
 const props = defineProps<{
   plan: MealPlanRead
   mealLabels?: Record<string, string>
+  mealSlotTimes?: Record<string, string>
   visibleSlotCodes?: string[]
   householdMembers?: HouseholdMember[]
   usesNamedMembers?: boolean
@@ -303,6 +304,7 @@ onMounted(() => {
             <MealSlotCell
               :slot="mealSlotFor(day.date, slotCode)"
               :meal-label="mealSlotLabel(slotCode)"
+              :meal-local-time="mealSlotTimes?.[slotCode]"
               :show-meal-label="false"
               :collapsed="isSlotCollapsed(slotCode)"
               :readonly="readonly"

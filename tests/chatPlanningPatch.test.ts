@@ -59,6 +59,22 @@ test('extracts an applied planning patch for immediate local rendering', () => {
   assert.equal(patch?.operations[0]?.op, 'add_item')
 })
 
+test('extracts a perpetual calendar patch using the reread calendar UUID', () => {
+  const base = proposal()
+  const patch = appliedPlanningPatchFrom(proposal({
+    tool: {
+      name: 'planning_patch_calendar',
+      arguments: {
+        payload: base.tool.arguments.payload,
+      },
+    },
+    before: { uuid: 'calendar-1' },
+  }))
+
+  assert.equal(patch?.planUuid, 'calendar-1')
+  assert.equal(patch?.operations[0]?.op, 'add_item')
+})
+
 test('ignores pending, unrelated, or malformed proposals', () => {
   assert.equal(appliedPlanningPatchFrom(proposal({ status: 'pending' })), null)
   assert.equal(appliedPlanningPatchFrom(proposal({

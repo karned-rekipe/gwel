@@ -43,21 +43,28 @@ const proposalStatusLabel = computed(() => {
   }
 })
 
-const toolLabels: Record<string, string> = {
-  recipe_create_recipe: 'Créer une recette',
-  recipe_update_recipe: 'Remplacer une recette',
-  recipe_patch_recipe: 'Modifier une recette',
-  recipe_patch_ingredient_catalog_assignment: 'Classer un ingrédient',
-  planning_create_meal_plan: 'Créer un planning',
-  planning_update_meal_plan: 'Remplacer un planning',
-  planning_patch_meal_plan_slots: 'Modifier des repas',
-  planning_transition_meal_plan_status: 'Changer le statut du planning',
-  shopping_create_shopping_list: 'Créer une liste de courses',
-  shopping_generate_shopping_list_from_meal_plan: 'Générer les courses du planning',
-  shopping_generate_shopping_list_from_period: 'Générer les courses de la période',
-  shopping_update_shopping_list: 'Renommer la liste de courses',
-  shopping_add_manual_shopping_item: 'Ajouter un article',
-  shopping_set_shopping_item_checked: 'Modifier un article coché',
+const uncertainResultMessage = 'Je ne peux pas confirmer que la modification a été enregistrée. Vérifiez le planning avant de réessayer, pour éviter un doublon.'
+
+const userFacingMessage = (value: string): string => {
+  const normalized = value.toLocaleLowerCase('fr-FR')
+  if (
+    normalized.includes('résultat mcp incertain')
+    || normalized.includes("l'écriture ne sera pas rejouée")
+    || normalized.includes('aucun retry automatique')
+  ) return uncertainResultMessage
+  if (normalized.includes('ce seul json') || normalized.includes('observations récentes')) {
+    return 'Je n’ai pas réussi à comprendre cette demande. Reformulez-la simplement et je réessaierai.'
+  }
+  return value
+}
+
+const streamErrorMessage = (event: ChatEvent): string => {
+  const code = String(event.data.code ?? '')
+  const message = String(event.data.message ?? '')
+  if (code === 'execution_in_doubt' || message.toLocaleLowerCase('fr-FR').includes('mcp')) {
+    return uncertainResultMessage
+  }
+  return 'Je n’ai pas pu terminer cette demande. Rien n’a été modifié ; vous pouvez réessayer.'
 }
 
 const scrollToBottom = async (): Promise<void> => {
@@ -179,21 +186,21 @@ const refreshAppliedDomain = (proposal: MutationProposal): void => {
   }
 }
 
-const handleEvent = (event: ChatEvent, assistant: ChatMessage): void => {
+const handleEvent = (event: ChatEvent, assistant: ChatMessage): boolean => {
   switch (event.event) {
     case 'progress':
       progress.value = String(event.data.message ?? 'Analyse en cours')
-      break
+      return false
     case 'tool_started':
       progress.value = 'Consultation de Rekipe…'
-      break
+      return false
     case 'tool_finished':
       progress.value = 'Préparation de la réponse…'
-      break
+      return false
     case 'text_delta':
       assistant.content += String(event.data.text ?? '')
       void scrollToBottom()
-      break
+      return false
     case 'proposal':
       {
         const proposal = event.data.proposal as MutationProposal
@@ -202,31 +209,33 @@ const handleEvent = (event: ChatEvent, assistant: ChatMessage): void => {
           activeProposal.value = null
           progress.value = 'Planning mis à jour'
           refreshAppliedDomain(proposal)
-        } else {
+        } else if (proposal.status === 'pending') {
           activeProposal.value = proposal
           progress.value = 'Confirmation requise'
+        } else {
+          activeProposal.value = null
         }
       }
-      break
+      return false
     case 'error':
-      state.value = 'error'
-      errorMessage.value = String(event.data.message ?? 'Le chat a rencontré une erreur')
-      if (!assistant.content) {
-        assistant.content = `Je n’ai pas pu répondre. ${errorMessage.value}`
-      }
-      break
+      errorMessage.value = ''
+      if (!assistant.content) assistant.content = streamErrorMessage(event)
+      progress.value = 'Demande non terminée'
+      return true
     case 'completed':
       progress.value = activeProposal.value?.status === 'pending'
         ? 'Confirmation requise'
         : 'Réponse terminée'
-      break
+      return false
   }
+  return false
 }
 
 const send = async (): Promise<void> => {
   const content = draft.value.trim()
   if (!content || !canSend.value) return
   let assistant: ChatMessage | null = null
+  let streamFailed = false
   try {
     await ensureSession()
     if (!session.value) throw new Error('La conversation n’a pas pu être ouverte')
@@ -246,7 +255,7 @@ const send = async (): Promise<void> => {
 
     activeProposal.value = null
     state.value = 'streaming'
-    progress.value = 'Rekipe prépare sa réponse…'
+    progress.value = 'Le chatbot prépare sa réponse…'
     const user = temporaryMessage('user', content)
     const assistantMessage = temporaryMessage('assistant', '')
     assistant = assistantMessage
@@ -258,17 +267,23 @@ const send = async (): Promise<void> => {
     await chatService.streamMessage(
       session.value.uuid,
       content,
-      (event) => handleEvent(event, assistantMessage),
+      (event) => {
+        streamFailed = handleEvent(event, assistantMessage) || streamFailed
+      },
       streamController.signal,
     )
-    if (!errorMessage.value) {
-      state.value = 'idle'
-      await refreshSession()
-    }
+    state.value = 'idle'
+    if (!streamFailed) await refreshSession()
   } catch (error) {
-    state.value = 'error'
-    errorMessage.value = error instanceof Error ? error.message : 'Le chat est indisponible'
-    if (assistant && !assistant.content) assistant.content = 'Je n’ai pas pu terminer cette demande.'
+    const message = error instanceof Error ? userFacingMessage(error.message) : 'Le chat est indisponible'
+    if (assistant) {
+      if (!assistant.content) assistant.content = message
+      errorMessage.value = ''
+      state.value = 'idle'
+    } else {
+      state.value = 'error'
+      errorMessage.value = message
+    }
   } finally {
     streamController = null
     pendingAssistantId.value = null
@@ -290,15 +305,38 @@ const formatProposalDate = (value: unknown): string | null => {
   }).format(new Date(`${value}T00:00:00Z`))
 }
 
-const planningSuccessMessage = (proposal: MutationProposal): string | null => {
-  if (proposal.tool.name !== 'planning_patch_meal_plan_slots') return null
-  const payload = asRecord(proposal.tool.arguments.payload)
-  const operations = payload?.operations
-  if (!Array.isArray(operations) || operations.length !== 1) return null
-  const operation = asRecord(operations[0])
+const planningOperationTitle = (operation: Record<string, unknown> | null): string => {
   const item = asRecord(operation?.item)
   const snapshot = asRecord(item?.recipe_snapshot)
-  const title = typeof snapshot?.title === 'string' ? snapshot.title.trim() : ''
+  return typeof snapshot?.title === 'string' ? snapshot.title.trim() : ''
+}
+
+const planningSuccessMessage = (proposal: MutationProposal): string | null => {
+  if (!['planning_patch_calendar', 'planning_patch_meal_plan_slots'].includes(proposal.tool.name)) return null
+  const payload = asRecord(proposal.tool.arguments.payload)
+  const operations = payload?.operations
+  if (!Array.isArray(operations)) return null
+  if (operations.length === 2) {
+    const removal = operations.map(asRecord).find((operation) => operation?.op === 'remove_item')
+    const addition = operations.map(asRecord).find((operation) => operation?.op === 'add_item')
+    const title = planningOperationTitle(addition ?? null)
+    const plannedDate = formatProposalDate(addition?.slot_date)
+    const slotLabels: Record<string, string> = {
+      breakfast: 'petit-déjeuner',
+      lunch: 'déjeuner',
+      gouter: 'goûter',
+      dinner: 'dîner',
+    }
+    const slotCode = typeof addition?.slot_code === 'string' ? addition.slot_code : ''
+    const slot = slotLabels[slotCode] ?? slotCode
+    if (removal && addition && title && plannedDate && slot) {
+      return `C’est fait : « ${title.charAt(0).toLocaleUpperCase('fr-FR')}${title.slice(1)} » a été déplacée au ${slot} du ${plannedDate}.`
+    }
+  }
+  if (operations.length !== 1) return null
+  const operation = asRecord(operations[0])
+  const item = asRecord(operation?.item)
+  const title = planningOperationTitle(operation)
   const plannedDate = formatProposalDate(operation?.slot_date)
   const slotLabels: Record<string, string> = {
     breakfast: 'petit-déjeuner',
@@ -381,13 +419,6 @@ const cancelProposal = async (appendReply = true): Promise<void> => {
   await scrollToBottom()
 }
 
-const formatValue = (value: unknown): string => {
-  if (value === null || value === undefined) return 'Aucune donnée existante'
-  return JSON.stringify(value, null, 2)
-}
-
-const toolLabel = (name: string): string => toolLabels[name] ?? 'Action Rekipe'
-
 onMounted(() => window.addEventListener('keydown', handleKeydown))
 onBeforeUnmount(() => {
   streamController?.abort()
@@ -400,15 +431,15 @@ onBeforeUnmount(() => {
     ref="launcherButton"
     type="button"
     :class="['chat-launcher', { 'chat-launcher--active': isOpen }]"
-    :aria-label="isOpen ? 'Fermer l’assistant Rekipe' : 'Ouvrir l’assistant Rekipe'"
+    :aria-label="isOpen ? 'Fermer le chatbot Rekipe' : 'Ouvrir le chatbot Rekipe'"
     :aria-expanded="isOpen"
-    :title="isOpen ? 'Fermer l’assistant Rekipe' : 'Ouvrir l’assistant Rekipe'"
+    :title="isOpen ? 'Fermer le chatbot Rekipe' : 'Ouvrir le chatbot Rekipe'"
     aria-controls="chat-panel"
     @click="toggle"
   >
     <svg v-if="!isOpen" class="chat-launcher__icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M4 5.75A2.75 2.75 0 0 1 6.75 3h10.5A2.75 2.75 0 0 1 20 5.75v7.5A2.75 2.75 0 0 1 17.25 16H10l-4.9 4.08A.68.68 0 0 1 4 19.56V5.75Z" />
-      <path d="M8 8.5h8M8 11.5h5" />
+      <path d="M7 7.5h10A2.5 2.5 0 0 1 19.5 10v6A2.5 2.5 0 0 1 17 18.5H7A2.5 2.5 0 0 1 4.5 16v-6A2.5 2.5 0 0 1 7 7.5Z" />
+      <path d="M12 4v3.5M10.5 3.5h3M8.5 12h.01M15.5 12h.01M9 15h6M4.5 11H3M21 11h-1.5" />
     </svg>
     <svg v-else class="chat-launcher__icon" viewBox="0 0 24 24" aria-hidden="true">
       <path d="m7 7 10 10M17 7 7 17" />
@@ -424,10 +455,7 @@ onBeforeUnmount(() => {
         aria-labelledby="chat-title"
       >
         <header class="chat-panel__header">
-          <div>
-            <p class="chat-panel__eyebrow">Rekipe</p>
-            <h2 id="chat-title">Assistant culinaire</h2>
-          </div>
+          <h2 id="chat-title" class="chat-panel__eyebrow">Chatbot</h2>
           <div class="chat-panel__actions">
             <button
               type="button"
@@ -452,7 +480,7 @@ onBeforeUnmount(() => {
           <div v-else-if="messages.length === 0" class="chat-empty">
             <span class="chat-empty__icon" aria-hidden="true">✦</span>
             <strong>Que souhaitez-vous faire ?</strong>
-            <span>Je peux consulter vos recettes, votre planning et vos courses. Un ajout clair est appliqué directement ; je vous demande de choisir en cas d’ambiguïté.</span>
+            <span>Je peux consulter vos recettes, votre planning et vos courses.</span>
           </div>
 
           <article
@@ -460,18 +488,18 @@ onBeforeUnmount(() => {
             :key="message.uuid"
             :class="['chat-message', `chat-message--${message.role}`]"
           >
-            <span class="chat-message__author">{{ message.role === 'user' ? 'Vous' : 'Rekipe' }}</span>
+            <span class="chat-message__author">{{ message.role === 'user' ? 'Vous' : 'Chatbot' }}</span>
             <div
               v-if="message.uuid === pendingAssistantId && !message.content"
               class="chat-message__bubble chat-typing"
               role="status"
-              aria-label="Rekipe prépare sa réponse"
+              aria-label="Le chatbot prépare sa réponse"
             >
               <span aria-hidden="true"></span>
               <span aria-hidden="true"></span>
               <span aria-hidden="true"></span>
             </div>
-            <p v-else class="chat-message__bubble">{{ message.content }}</p>
+            <p v-else class="chat-message__bubble">{{ userFacingMessage(message.content) }}</p>
           </article>
 
           <article v-if="activeProposal" class="chat-proposal" aria-labelledby="chat-proposal-title">
@@ -479,26 +507,10 @@ onBeforeUnmount(() => {
               <span aria-hidden="true">✓</span>
               <div>
                 <p class="chat-proposal__eyebrow">Action proposée</p>
-                <h3 id="chat-proposal-title">{{ toolLabel(activeProposal.tool.name) }}</h3>
+                <h3 id="chat-proposal-title">Confirmation</h3>
               </div>
             </div>
             <p class="chat-proposal__status">{{ proposalStatusLabel }}</p>
-            <ul v-if="activeProposal.warnings.length" class="chat-proposal__warnings">
-              <li v-for="warning in activeProposal.warnings" :key="warning">{{ warning }}</li>
-            </ul>
-            <details class="chat-proposal__technical">
-              <summary>Voir les détails techniques</summary>
-              <div class="chat-proposal__diff">
-                <section>
-                  <strong>Avant</strong>
-                  <pre>{{ formatValue(activeProposal.before) }}</pre>
-                </section>
-                <section>
-                  <strong>Après</strong>
-                  <pre>{{ formatValue(activeProposal.after) }}</pre>
-                </section>
-              </div>
-            </details>
             <div v-if="activeProposal.status === 'pending'" class="chat-proposal__actions">
               <AppButton variant="secondary" :disabled="!canActOnProposal" @click="cancelProposal()">
                 Non
@@ -513,9 +525,9 @@ onBeforeUnmount(() => {
         </div>
 
         <footer class="chat-composer">
-          <p class="chat-composer__status">
+          <p v-if="isBusy || activeProposal?.status === 'pending'" class="chat-composer__status">
             <span v-if="isBusy && state !== 'streaming'" class="chat-spinner" aria-hidden="true"></span>
-            {{ isBusy ? progress : activeProposal?.status === 'pending' ? 'Répondez oui, OK ou non.' : 'Les ajouts clairs sont appliqués directement.' }}
+            {{ isBusy ? progress : 'Répondez oui, OK ou non.' }}
           </p>
           <form class="chat-composer__form" @submit.prevent="send">
             <label class="visually-hidden" for="chat-input">Votre message</label>
@@ -584,7 +596,7 @@ onBeforeUnmount(() => {
 }
 
 .chat-panel__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; border-bottom: 1px solid var(--color-border); }
-.chat-panel__header h2 { margin: 0; font: 700 1.25rem/1.2 var(--font-editorial); }
+.chat-panel__header h2.chat-panel__eyebrow { margin: 0; font-family: inherit; }
 .chat-panel__eyebrow, .chat-proposal__eyebrow { margin: 0 0 3px; color: var(--color-primary); font-size: .72rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .chat-panel__actions { display: flex; align-items: center; gap: 4px; }
 .chat-panel__new { min-height: 38px; display: inline-flex; align-items: center; gap: 4px; padding: 0 9px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-primary-dark); font-size: .78rem; font-weight: 760; cursor: pointer; }
@@ -613,14 +625,6 @@ onBeforeUnmount(() => {
 .chat-proposal__heading > span { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: var(--color-accent-soft); color: var(--color-primary-dark); font-weight: 800; }
 .chat-proposal h3 { margin: 0; font-size: 1rem; }
 .chat-proposal__status { margin: 12px 0; color: var(--color-text-secondary); font-size: .86rem; }
-.chat-proposal__technical { margin-top: 12px; }
-.chat-proposal__diff { display: grid; gap: 10px; padding: 0 11px 11px; }
-.chat-proposal__diff section { min-width: 0; }
-.chat-proposal__diff strong { display: block; margin-bottom: 4px; color: var(--color-text-secondary); font-size: .76rem; }
-.chat-proposal details { border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-accent-softer); }
-.chat-proposal summary { padding: 9px 11px; cursor: pointer; font-size: .82rem; font-weight: 750; }
-.chat-proposal pre { max-height: 180px; margin: 0; overflow: auto; color: var(--color-text-secondary); font: 500 .74rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
-.chat-proposal__warnings { margin: 12px 0 0; padding-left: 20px; color: var(--color-danger-dark); font-size: .82rem; }
 .chat-proposal__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .chat-error { padding: 11px 13px; border-radius: var(--radius-md); font-size: .86rem; }
 .chat-error { background: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface)); color: var(--color-danger-dark); }

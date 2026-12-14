@@ -40,10 +40,11 @@ export const appliedPlanningPatchFrom = (
 ): AppliedPlanningPatch | null => {
   if (
     proposal.status !== 'applied'
-    || proposal.tool.name !== 'planning_patch_meal_plan_slots'
+    || !['planning_patch_calendar', 'planning_patch_meal_plan_slots'].includes(proposal.tool.name)
   ) return null
 
-  const planUuid = proposal.tool.arguments.uuid
+  const before = asRecord(proposal.before)
+  const planUuid = proposal.tool.arguments.uuid ?? before?.uuid
   const payload = asRecord(proposal.tool.arguments.payload)
   const operations = payload?.operations
   if (

@@ -92,7 +92,7 @@ watch(() => props.uuid, () => {
   }
 })
 
-watch(() => store.routineRevision, () => {
+watch(() => store.planningRevision, () => {
   if (membersLoaded.value && membersStore.members.length && !membersStore.error) {
     void loadPlan()
   }

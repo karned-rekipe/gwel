@@ -254,7 +254,7 @@ const upsertRoutine = (savedRoutine: MemberMealRoutine): void => {
 }
 
 const notifyChanged = (): void => {
-  mealPlanStore.notifyRoutineChanged()
+  mealPlanStore.notifyPlanningChanged()
   emit('changed')
 }
 

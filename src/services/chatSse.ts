@@ -37,18 +37,26 @@ export const consumeChatSse = async (
   const decoder = new TextDecoder()
   let buffer = ''
 
+  const dispatch = (block: string): boolean => {
+    const event = parseChatSseBlock(block)
+    if (!event) return false
+    onEvent(event)
+    return event.event === 'completed' || event.event === 'error'
+  }
+
   while (true) {
     const { done, value } = await reader.read()
     buffer += decoder.decode(value, { stream: !done })
     const blocks = buffer.split(/\r?\n\r?\n/)
     buffer = blocks.pop() ?? ''
-    blocks.forEach((block) => {
-      const event = parseChatSseBlock(block)
-      if (event) onEvent(event)
-    })
+    for (const block of blocks) {
+      if (dispatch(block)) {
+        await reader.cancel()
+        return
+      }
+    }
     if (done) break
   }
 
-  const finalEvent = parseChatSseBlock(buffer)
-  if (finalEvent) onEvent(finalEvent)
+  dispatch(buffer)
 }

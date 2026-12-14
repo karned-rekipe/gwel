@@ -363,6 +363,7 @@ export interface RecipeComponent {
   servings_multiplier: number
   recipe_name?: string | null
   ingredients: RecipeIngredient[]
+  equipment: RecipeEquipment[]
   steps: RecipeStep[]
 }
 

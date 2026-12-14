@@ -41,7 +41,12 @@ function normalizeRecipe(recipe: Recipe): Recipe {
     season_months: recipe.season_months ?? {},
     migration_metadata: recipe.migration_metadata ?? {},
     sources: recipe.sources ?? [],
-    components: recipe.components ?? [],
+    components: (recipe.components ?? []).map((component) => ({
+      ...component,
+      ingredients: component.ingredients ?? [],
+      equipment: component.equipment ?? [],
+      steps: component.steps ?? [],
+    })),
     ingredients: recipe.ingredients ?? [],
     equipment: recipe.equipment ?? [],
     steps: recipe.steps ?? [],

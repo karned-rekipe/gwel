@@ -1,11 +1,18 @@
 <script setup lang="ts">
+import { useQueryClient } from '@tanstack/vue-query'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import AppButton from '@/components/atoms/AppButton.vue'
 import { appConfig } from '@/config/env'
+import { recipeKeys } from '@/composables/useRecipeQueries'
 import { chatService } from '@/services/chatService'
 import { useMealPlanStore } from '@/stores/mealPlanStore'
+import { useRecipeCatalogStore } from '@/stores/recipeCatalogStore'
 import type { ChatEvent, ChatMessage, ChatSession, MutationProposal } from '@/types/chat'
 import { appliedPlanningPatchFrom } from '@/utils/chatPlanningPatch'
+import {
+  recipeCreationMessage,
+  shouldRefreshRecipeCatalog,
+} from '@/utils/chatRecipeCreation'
 import {
   chatStreamErrorMessage,
   chatUserFacingMessage,
@@ -18,6 +25,8 @@ type UiState = 'idle' | 'initializing' | 'streaming' | 'confirming' | 'cancellin
 
 const storageKey = `rekipe.chat.session.${appConfig.tenantUri}`
 const mealPlanStore = useMealPlanStore()
+const recipeCatalog = useRecipeCatalogStore()
+const queryClient = useQueryClient()
 const isOpen = ref(false)
 const state = ref<UiState>('idle')
 const session = ref<ChatSession | null>(null)
@@ -153,6 +162,11 @@ const refreshSession = async (): Promise<void> => {
 }
 
 const refreshAppliedDomain = (proposal: MutationProposal): void => {
+  if (shouldRefreshRecipeCatalog(proposal)) {
+    recipeCatalog.markStale()
+    void recipeCatalog.refresh({ force: true, foreground: false })
+    void queryClient.invalidateQueries({ queryKey: recipeKeys.all })
+  }
   if (proposal.status === 'applied' && proposal.tool.name.startsWith('planning_')) {
     const planningPatch = appliedPlanningPatchFrom(proposal)
     if (planningPatch) {
@@ -333,6 +347,8 @@ const planningSuccessMessage = (proposal: MutationProposal): string | null => {
 }
 
 const actionSuccessMessage = (proposal: MutationProposal): string => {
+  const recipeCreation = recipeCreationMessage(proposal)
+  if (recipeCreation) return recipeCreation
   const planningMessage = planningSuccessMessage(proposal)
   if (planningMessage) return planningMessage
   if (proposal.tool.name.startsWith('planning_')) {

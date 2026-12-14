@@ -4,7 +4,7 @@ import { ApiClientError, buildAuthorizedHeaders, createHttpClient } from '@/serv
 import type { ChatEvent, ChatSession, MutationProposal } from '@/types/chat'
 
 const baseUrl = appConfig.services.chatAgentApiBaseUrl.replace(/\/$/, '')
-const chatApi = createHttpClient(baseUrl, 120_000)
+const chatApi = createHttpClient(baseUrl, 300_000)
 const chatStreamIdleTimeoutMs = 45_000
 
 const chatHeaders = (): Promise<Record<string, string>> =>

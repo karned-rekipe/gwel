@@ -487,8 +487,8 @@ onBeforeUnmount(() => {
             v-for="message in messages"
             :key="message.uuid"
             :class="['chat-message', `chat-message--${message.role}`]"
+            :aria-label="message.role === 'user' ? 'Votre message' : 'Réponse du chatbot'"
           >
-            <span class="chat-message__author">{{ message.role === 'user' ? 'Vous' : 'Chatbot' }}</span>
             <div
               v-if="message.uuid === pendingAssistantId && !message.content"
               class="chat-message__bubble chat-typing"
@@ -533,7 +533,7 @@ onBeforeUnmount(() => {
               v-model="draft"
               rows="2"
               maxlength="12000"
-              placeholder="Demandez une recette, un planning, une liste…"
+              placeholder="Ajoutez une recette ou planifiez là !"
               :disabled="isBusy"
               @keydown.enter.exact.prevent="send"
             ></textarea>
@@ -591,14 +591,14 @@ onBeforeUnmount(() => {
   animation: chat-panel-in 160ms ease-out;
 }
 
-.chat-panel__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; border-bottom: 1px solid var(--color-border); }
+.chat-panel__header { display: flex; min-height: 52px; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 12px 6px 16px; border-bottom: 1px solid var(--color-border); }
 .chat-panel__header h2.chat-panel__eyebrow { margin: 0; font-family: inherit; }
 .chat-panel__eyebrow { margin: 0; color: var(--color-primary); font-size: .72rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .chat-panel__actions { display: flex; align-items: center; gap: 4px; }
-.chat-panel__new { min-height: 38px; display: inline-flex; align-items: center; gap: 4px; padding: 0 9px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-primary-dark); font-size: .78rem; font-weight: 760; cursor: pointer; }
+.chat-panel__new { min-height: 40px; display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-primary-dark); font-size: .78rem; font-weight: 760; cursor: pointer; }
 .chat-panel__new:hover:not(:disabled) { background: var(--color-accent-soft); }
 .chat-panel__new:disabled { opacity: .45; cursor: not-allowed; }
-.chat-panel__close { width: 42px; height: 42px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-text-secondary); font-size: 1.65rem; cursor: pointer; }
+.chat-panel__close { width: 40px; height: 40px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-text-secondary); font-size: 1.5rem; cursor: pointer; }
 .chat-panel__close:hover { background: var(--color-accent-soft); color: var(--color-primary-dark); }
 
 .chat-panel__messages { overflow-y: auto; padding: 18px; background: linear-gradient(180deg, var(--color-accent-softer), var(--color-surface) 180px); }
@@ -606,12 +606,10 @@ onBeforeUnmount(() => {
 .chat-empty strong { color: var(--color-text-primary); font: 700 1.18rem/1.25 var(--font-editorial); }
 .chat-empty__icon { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 18px; background: var(--color-accent-soft); color: var(--color-primary); font-size: 1.4rem; }
 .chat-message { max-width: 88%; margin: 0 0 14px; }
-.chat-message__author { display: block; margin: 0 8px 4px; color: var(--color-text-tertiary); font-size: .72rem; font-weight: 720; }
 .chat-message__bubble { margin: 0; padding: 11px 13px; border: 1px solid var(--color-border); border-radius: 4px 16px 16px; background: var(--color-surface); }
 .chat-message__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-message__choices { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--color-border); }
 .chat-message--user { margin-left: auto; }
-.chat-message--user .chat-message__author { text-align: right; }
 .chat-message--user .chat-message__bubble { border-color: var(--color-primary); border-radius: 16px 4px 16px 16px; background: var(--color-primary); color: #fff; }
 .chat-typing { width: fit-content; min-width: 56px; display: flex; align-items: center; justify-content: center; gap: 5px; }
 .chat-typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--color-primary); animation: chat-dot 1.15s ease-in-out infinite; }

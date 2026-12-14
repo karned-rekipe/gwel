@@ -94,6 +94,8 @@ test('keeps mutation confirmation inside the assistant question', async () => {
   assert.match(component, /@keyframes chat-dot/)
   assert.match(component, /Démarrer une nouvelle conversation/)
   assert.match(component, /@click="newConversation"/)
+  assert.match(component, /composerInput\.value\?\.focus\(\{ preventScroll: true \}\)/)
+  assert.equal(component.match(/await focusComposer\(\)/g)?.length, 5)
   assert.match(component, /mealPlanStore\.notifyPlanningChanged\(\)/)
   assert.match(component, /mealPlanStore\.reflectExternalCalendarPatch/)
   assert.match(component, /appliedPlanningPatchFrom\(proposal\)/)

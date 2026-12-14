@@ -46,6 +46,13 @@ const scrollToBottom = async (): Promise<void> => {
   if (scrollArea.value) scrollArea.value.scrollTop = scrollArea.value.scrollHeight
 }
 
+const focusComposer = async (): Promise<void> => {
+  await nextTick()
+  if (isOpen.value && !isBusy.value) {
+    composerInput.value?.focus({ preventScroll: true })
+  }
+}
+
 const restoreProposal = async (): Promise<void> => {
   const proposalId = [...messages.value]
     .reverse()
@@ -79,14 +86,13 @@ const newConversation = async (): Promise<void> => {
     pendingAssistantId.value = null
     state.value = 'idle'
     progress.value = 'Prêt à vous aider'
-    await nextTick()
-    composerInput.value?.focus()
   } catch (error) {
     state.value = 'error'
     errorMessage.value = error instanceof Error
       ? error.message
       : 'La nouvelle conversation n’a pas pu être créée'
   }
+  await focusComposer()
 }
 
 const ensureSession = async (): Promise<void> => {
@@ -110,12 +116,11 @@ const open = async (): Promise<void> => {
   isOpen.value = true
   try {
     await ensureSession()
-    await nextTick()
-    composerInput.value?.focus()
   } catch (error) {
     state.value = 'error'
     errorMessage.value = error instanceof Error ? error.message : 'Le chat est indisponible'
   }
+  await focusComposer()
 }
 
 const close = (): void => {
@@ -261,6 +266,7 @@ const send = async (): Promise<void> => {
   } finally {
     streamController = null
     pendingAssistantId.value = null
+    await focusComposer()
   }
 }
 
@@ -373,6 +379,7 @@ const confirmProposal = async (appendReply = true): Promise<void> => {
     state.value = 'idle'
   }
   await scrollToBottom()
+  await focusComposer()
 }
 
 const cancelProposal = async (appendReply = true): Promise<void> => {
@@ -393,6 +400,7 @@ const cancelProposal = async (appendReply = true): Promise<void> => {
     state.value = 'idle'
   }
   await scrollToBottom()
+  await focusComposer()
 }
 
 onMounted(() => window.addEventListener('keydown', handleKeydown))

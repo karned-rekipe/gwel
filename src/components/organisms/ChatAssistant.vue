@@ -30,18 +30,11 @@ let streamController: AbortController | null = null
 const isBusy = computed(() => ['initializing', 'streaming', 'confirming', 'cancelling'].includes(state.value))
 const canSend = computed(() => draft.value.trim().length > 0 && !isBusy.value)
 const canActOnProposal = computed(() => activeProposal.value?.status === 'pending' && !isBusy.value)
-const proposalStatusLabel = computed(() => {
-  switch (activeProposal.value?.status) {
-    case 'applied': return 'C’est fait.'
-    case 'cancelled': return 'D’accord, cette action a été annulée.'
-    case 'stale': return 'Les données ont changé. Reformulez simplement votre demande.'
-    case 'expired': return 'Cette proposition a expiré. Reformulez simplement votre demande.'
-    case 'in_doubt': return 'Je n’ai pas pu vérifier le résultat.'
-    case 'executing': return 'Je m’en occupe…'
-    case 'failed': return 'Je n’ai pas pu appliquer cette action.'
-    default: return 'Répondez simplement « oui » ou « OK » pour confirmer, « non » pour annuler.'
-  }
-})
+
+const isPendingProposalMessage = (message: ChatMessage): boolean => (
+  activeProposal.value?.status === 'pending'
+  && message.proposal_id === activeProposal.value.uuid
+)
 
 const uncertainResultMessage = 'Je ne peux pas confirmer que la modification a été enregistrée. Vérifiez le planning avant de réessayer, pour éviter un doublon.'
 
@@ -499,25 +492,21 @@ onBeforeUnmount(() => {
               <span aria-hidden="true"></span>
               <span aria-hidden="true"></span>
             </div>
-            <p v-else class="chat-message__bubble">{{ userFacingMessage(message.content) }}</p>
-          </article>
-
-          <article v-if="activeProposal" class="chat-proposal" aria-labelledby="chat-proposal-title">
-            <div class="chat-proposal__heading">
-              <span aria-hidden="true">✓</span>
-              <div>
-                <p class="chat-proposal__eyebrow">Action proposée</p>
-                <h3 id="chat-proposal-title">Confirmation</h3>
+            <div v-else class="chat-message__bubble">
+              <p class="chat-message__text">{{ userFacingMessage(message.content) }}</p>
+              <div
+                v-if="isPendingProposalMessage(message)"
+                class="chat-message__choices"
+                role="group"
+                aria-label="Répondre à la question du chatbot"
+              >
+                <AppButton variant="secondary" :disabled="!canActOnProposal" @click="cancelProposal()">
+                  Non
+                </AppButton>
+                <AppButton :disabled="!canActOnProposal" @click="confirmProposal()">
+                  Oui
+                </AppButton>
               </div>
-            </div>
-            <p class="chat-proposal__status">{{ proposalStatusLabel }}</p>
-            <div v-if="activeProposal.status === 'pending'" class="chat-proposal__actions">
-              <AppButton variant="secondary" :disabled="!canActOnProposal" @click="cancelProposal()">
-                Non
-              </AppButton>
-              <AppButton :disabled="!canActOnProposal" @click="confirmProposal()">
-                Oui, confirmer
-              </AppButton>
             </div>
           </article>
 
@@ -525,9 +514,9 @@ onBeforeUnmount(() => {
         </div>
 
         <footer class="chat-composer">
-          <p v-if="isBusy || activeProposal?.status === 'pending'" class="chat-composer__status">
+          <p v-if="isBusy" class="chat-composer__status">
             <span v-if="isBusy && state !== 'streaming'" class="chat-spinner" aria-hidden="true"></span>
-            {{ isBusy ? progress : 'Répondez oui, OK ou non.' }}
+            {{ progress }}
           </p>
           <form class="chat-composer__form" @submit.prevent="send">
             <label class="visually-hidden" for="chat-input">Votre message</label>
@@ -597,7 +586,7 @@ onBeforeUnmount(() => {
 
 .chat-panel__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; border-bottom: 1px solid var(--color-border); }
 .chat-panel__header h2.chat-panel__eyebrow { margin: 0; font-family: inherit; }
-.chat-panel__eyebrow, .chat-proposal__eyebrow { margin: 0 0 3px; color: var(--color-primary); font-size: .72rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.chat-panel__eyebrow { margin: 0; color: var(--color-primary); font-size: .72rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .chat-panel__actions { display: flex; align-items: center; gap: 4px; }
 .chat-panel__new { min-height: 38px; display: inline-flex; align-items: center; gap: 4px; padding: 0 9px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-primary-dark); font-size: .78rem; font-weight: 760; cursor: pointer; }
 .chat-panel__new:hover:not(:disabled) { background: var(--color-accent-soft); }
@@ -611,7 +600,9 @@ onBeforeUnmount(() => {
 .chat-empty__icon { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 18px; background: var(--color-accent-soft); color: var(--color-primary); font-size: 1.4rem; }
 .chat-message { max-width: 88%; margin: 0 0 14px; }
 .chat-message__author { display: block; margin: 0 8px 4px; color: var(--color-text-tertiary); font-size: .72rem; font-weight: 720; }
-.chat-message__bubble { margin: 0; padding: 11px 13px; border: 1px solid var(--color-border); border-radius: 4px 16px 16px; background: var(--color-surface); white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-message__bubble { margin: 0; padding: 11px 13px; border: 1px solid var(--color-border); border-radius: 4px 16px 16px; background: var(--color-surface); }
+.chat-message__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-message__choices { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--color-border); }
 .chat-message--user { margin-left: auto; }
 .chat-message--user .chat-message__author { text-align: right; }
 .chat-message--user .chat-message__bubble { border-color: var(--color-primary); border-radius: 16px 4px 16px 16px; background: var(--color-primary); color: #fff; }
@@ -620,12 +611,6 @@ onBeforeUnmount(() => {
 .chat-typing span:nth-child(2) { animation-delay: 150ms; }
 .chat-typing span:nth-child(3) { animation-delay: 300ms; }
 
-.chat-proposal { margin: 18px 0; padding: 16px; border: 1px solid color-mix(in srgb, var(--color-primary) 32%, var(--color-border)); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-sm); }
-.chat-proposal__heading { display: flex; gap: 10px; align-items: center; }
-.chat-proposal__heading > span { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: var(--color-accent-soft); color: var(--color-primary-dark); font-weight: 800; }
-.chat-proposal h3 { margin: 0; font-size: 1rem; }
-.chat-proposal__status { margin: 12px 0; color: var(--color-text-secondary); font-size: .86rem; }
-.chat-proposal__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .chat-error { padding: 11px 13px; border-radius: var(--radius-md); font-size: .86rem; }
 .chat-error { background: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface)); color: var(--color-danger-dark); }
 

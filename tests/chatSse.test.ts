@@ -57,7 +57,7 @@ test('stops reading as soon as a terminal event is received', async () => {
 })
 
 
-test('keeps mutation confirmation visible and responsive', async () => {
+test('keeps mutation confirmation inside the assistant question', async () => {
   const component = await readFile(
     new URL('../src/components/organisms/ChatAssistant.vue', import.meta.url),
     'utf8',
@@ -66,8 +66,16 @@ test('keeps mutation confirmation visible and responsive', async () => {
   const vite = await readFile(new URL('../vite.config.ts', import.meta.url), 'utf8')
   const service = await readFile(new URL('../src/services/chatService.ts', import.meta.url), 'utf8')
 
-  assert.match(component, /Répondez simplement/)
-  assert.match(component, /Oui, confirmer/)
+  assert.match(component, /isPendingProposalMessage\(message\)/)
+  assert.match(component, /class="chat-message__choices"/)
+  assert.match(component, /aria-label="Répondre à la question du chatbot"/)
+  assert.match(component, />\s*Non\s*</)
+  assert.match(component, />\s*Oui\s*</)
+  assert.doesNotMatch(component, /Action proposée/)
+  assert.doesNotMatch(component, />Confirmation</)
+  assert.doesNotMatch(component, /chat-proposal/)
+  assert.doesNotMatch(component, /Répondez oui, OK ou non/)
+  assert.doesNotMatch(component, /Répondez simplement/)
   assert.match(component, /proposalReplyIntent/)
   assert.doesNotMatch(component, /activeProposal\.before/)
   assert.doesNotMatch(component, /activeProposal\.after/)

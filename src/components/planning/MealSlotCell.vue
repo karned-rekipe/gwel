@@ -4,6 +4,7 @@ import HouseholdMemberAvatarStack from '@/components/planning/HouseholdMemberAva
 import HouseholdMemberPillList from '@/components/planning/HouseholdMemberPillList.vue'
 import IngredientPicker from '@/components/planning/IngredientPicker.vue'
 import MealItemRow from '@/components/planning/MealItemRow.vue'
+import MealSlotPreparationTasks from '@/components/planning/MealSlotPreparationTasks.vue'
 import MemberSelector from '@/components/planning/MemberSelector.vue'
 import PlanningRecipePreviewModal from '@/components/planning/PlanningRecipePreviewModal.vue'
 import RecipePicker from '@/components/planning/RecipePicker.vue'
@@ -22,6 +23,7 @@ import { useTenantPreferencesStore } from '@/stores/tenantPreferencesStore'
 import type { HouseholdMember } from '@/types/householdMember'
 import type { MemberRoutineOccurrence } from '@/types/memberMealRoutine'
 import type { MealItem, MealItemPayload, MealPreparationOpenRequest, MealSlot, PreparationPreview, SlotPatchOperation } from '@/types/mealPlan'
+import type { PreparationTaskPlacement } from '@/components/planning/preparationTaskPlacement'
 import type { Ingredient, Recipe } from '@/types/recipe'
 import { ingredientPlanningPortion } from '@/utils/ingredientPortion'
 
@@ -32,6 +34,8 @@ const props = defineProps<{
   slot: MealSlot
   mealLabel?: string
   mealLocalTime?: string
+  preparationTasks?: PreparationTaskPlacement[]
+  timezone?: string
   showMealLabel?: boolean
   collapsed?: boolean
   expanded?: boolean
@@ -118,8 +122,12 @@ const attendanceLabel = computed(() => {
   return `${count} convive${count > 1 ? 's' : ''}`
 })
 const routineOccurrences = computed(() => props.slot.routine_occurrences ?? [])
+const preparationTasks = computed(() => props.preparationTasks ?? [])
 const hasSlotIndicators = computed(() => (
-  plannedItemCount.value > 0 || Boolean(slotHeadcount.value) || routineOccurrences.value.length > 0
+  plannedItemCount.value > 0
+  || Boolean(slotHeadcount.value)
+  || routineOccurrences.value.length > 0
+  || preparationTasks.value.length > 0
 ))
 const slotFullDateLabel = computed(() => fullDateFormatter.format(new Date(`${props.slot.date}T12:00:00`)))
 const hasNamedMemberSection = computed(() => Boolean(props.usesNamedMembers))
@@ -645,7 +653,7 @@ const addNote = (): void => {
   <section
     class="meal-slot"
     :class="{
-      'meal-slot--empty': !slot.items.length && !routineOccurrences.length && !collapsed && (!expanded || !slotHeadcount),
+      'meal-slot--empty': !slot.items.length && !routineOccurrences.length && !preparationTasks.length && !collapsed && (!expanded || !slotHeadcount),
       'meal-slot--collapsed': collapsed,
       'meal-slot--expanded': expanded,
       'meal-slot--editable': !readonly,
@@ -712,7 +720,14 @@ const addNote = (): void => {
       <span>{{ slotHeadcountLabel }}</span>
     </div>
 
-    <div v-if="!collapsed && (routineOccurrences.length || slot.items.length)" class="meal-slot__content">
+    <div v-if="!collapsed && (preparationTasks.length || routineOccurrences.length || slot.items.length)" class="meal-slot__content">
+      <MealSlotPreparationTasks
+        v-if="preparationTasks.length"
+        :placements="preparationTasks"
+        :timezone="timezone || 'Europe/Paris'"
+        :available-slot-rows="availableSlotRows"
+      />
+
       <section v-if="routineOccurrences.length" class="meal-slot__routines" aria-label="Habitudes automatiques">
         <article v-for="occurrence in routineOccurrences" :key="occurrence.uuid">
           <span class="meal-slot__routine-icon" aria-hidden="true">↻</span>
@@ -804,6 +819,17 @@ const addNote = (): void => {
           </header>
 
           <div v-if="!isModalSubviewOpen" class="meal-slot-modal__overview">
+            <section v-if="preparationTasks.length" class="meal-slot-modal__card" aria-label="Préparations à prévoir">
+              <header class="meal-slot-modal__card-header">
+                <h4>À préparer</h4>
+              </header>
+              <MealSlotPreparationTasks
+                :placements="preparationTasks"
+                :timezone="timezone || 'Europe/Paris'"
+                :available-slot-rows="availableSlotRows"
+              />
+            </section>
+
             <section class="meal-slot-modal__card meal-slot-modal__people-card" aria-label="À table">
               <header class="meal-slot-modal__card-header">
                 <h4>À table</h4>

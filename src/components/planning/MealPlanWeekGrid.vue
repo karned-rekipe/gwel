@@ -2,6 +2,10 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import MealSlotCell from '@/components/planning/MealSlotCell.vue'
 import { formatMealLabel } from '@/components/planning/mealSlotLabels'
+import {
+  projectPreparationTasksToMealSlots,
+  type PreparationTaskPlacement,
+} from '@/components/planning/preparationTaskPlacement'
 import type { HouseholdMember } from '@/types/householdMember'
 import type { MealPlanRead, MealSlot, SlotPatchOperation } from '@/types/mealPlan'
 
@@ -9,6 +13,7 @@ const props = defineProps<{
   plan: MealPlanRead
   mealLabels?: Record<string, string>
   mealSlotTimes?: Record<string, string>
+  timezone?: string
   visibleSlotCodes?: string[]
   householdMembers?: HouseholdMember[]
   usesNamedMembers?: boolean
@@ -172,6 +177,18 @@ const availableSlotRows = computed(() =>
   })),
 )
 
+const preparationTasksBySlot = computed(() => projectPreparationTasksToMealSlots({
+  tasks: props.plan.preparation_tasks ?? [],
+  slotDates: days.value.map((day) => day.date),
+  slotCodes: slotCodes.value,
+  mealSlotTimes: props.mealSlotTimes,
+  timezone: props.timezone || 'Europe/Paris',
+}))
+
+const preparationTasksFor = (date: string, slotCode: string): PreparationTaskPlacement[] => (
+  preparationTasksBySlot.value.get(`${date}:${slotCode}`) ?? []
+)
+
 const isSlotCollapsed = (slotCode: string): boolean => collapsedSlotCodes.value.includes(slotCode)
 
 const toggleSlotCollapse = (slotCode: string): void => {
@@ -305,6 +322,8 @@ onMounted(() => {
               :slot="mealSlotFor(day.date, slotCode)"
               :meal-label="mealSlotLabel(slotCode)"
               :meal-local-time="mealSlotTimes?.[slotCode]"
+              :preparation-tasks="preparationTasksFor(day.date, slotCode)"
+              :timezone="timezone || 'Europe/Paris'"
               :show-meal-label="false"
               :collapsed="isSlotCollapsed(slotCode)"
               :readonly="readonly"

@@ -65,3 +65,28 @@ test('shows member routine provenance and review warnings', async () => {
   assert.match(view, /missing_unit/)
   assert.match(view, /<span role="columnheader">Source<\/span>/)
 })
+
+test('hides zero-quantity lines after quantity editing', async () => {
+  const view = await shoppingView()
+
+  assert.match(view, /const isZeroQuantity = .*normalizeQuantity\(item\.quantity\) === 0/)
+  assert.match(view, /return isEditMode\.value \? items : items\.filter\(\(item\) => !isZeroQuantity\(item\)\)/)
+})
+
+
+test('sorts supplier choices alphabetically in French', async () => {
+  const view = await shoppingView()
+
+  assert.match(view, /const sortedSuppliers = computed\(\(\) =>[\s\S]*?localeCompare\(right\.name, 'fr'/)
+  assert.match(view, /v-for="supplier in sortedSuppliers"/)
+})
+
+
+test('lets users collapse each shopping group while keeping its title visible', async () => {
+  const view = await shoppingView()
+
+  assert.match(view, /class="shopping-group__toggle"/)
+  assert.match(view, /:aria-expanded="!isGroupCollapsed\(group\.key\)"/)
+  assert.match(view, /@click="toggleGroupCollapsed\(group\.key\)"/)
+  assert.match(view, /v-show="!isGroupCollapsed\(group\.key\)"/)
+})

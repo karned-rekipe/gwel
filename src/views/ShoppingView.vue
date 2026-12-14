@@ -57,6 +57,7 @@ const loading = ref(false)
 const actionError = ref<string | null>(null)
 const actionSuccess = ref<string | null>(null)
 const groupingMode = ref<GroupingMode>('supplier')
+const collapsedGroupKeys = ref<string[]>([])
 const editMode = ref<EditMode>('view')
 const quantityDrafts = ref<Record<string, string>>({})
 const savingQuantities = ref(false)
@@ -123,6 +124,10 @@ const supplierByUuid = computed(() => {
   return new Map(entries)
 })
 
+const sortedSuppliers = computed(() =>
+  [...suppliers.value].sort((left, right) => left.name.localeCompare(right.name, 'fr', { sensitivity: 'base' })),
+)
+
 const supplierName = (uuid: string | null | undefined): string => {
   if (!uuid) return 'Fournisseur non défini'
   return supplierByUuid.value.get(uuid)?.name ?? 'Fournisseur inconnu'
@@ -181,6 +186,17 @@ const groupLabel = (item: ShoppingItem, mode: GroupingMode): string => {
 }
 
 const oppositeGroupingMode = (mode: GroupingMode): GroupingMode => (mode === 'supplier' ? 'rayon' : 'supplier')
+
+const collapseKey = (groupKey: string): string => `${groupingMode.value}:${groupKey}`
+
+const isGroupCollapsed = (groupKey: string): boolean => collapsedGroupKeys.value.includes(collapseKey(groupKey))
+
+const toggleGroupCollapsed = (groupKey: string): void => {
+  const key = collapseKey(groupKey)
+  collapsedGroupKeys.value = collapsedGroupKeys.value.includes(key)
+    ? collapsedGroupKeys.value.filter((candidate) => candidate !== key)
+    : [...collapsedGroupKeys.value, key]
+}
 
 const groupedItems = computed<ShoppingDisplayGroup[]>(() => {
   const groups = new Map<string, { label: string; subGroups: Map<string, ShoppingSubGroup> }>()
@@ -930,7 +946,7 @@ onMounted(async () => {
               <div class="shopping-supplier-edit" aria-label="Modification fournisseurs">
                 <select v-model="supplierEditForm.supplierUuid" :disabled="savingSuppliers" aria-label="Fournisseur à appliquer">
                   <option value="">Fournisseur</option>
-                  <option v-for="supplier in suppliers" :key="supplier.uuid" :value="supplier.uuid">
+                  <option v-for="supplier in sortedSuppliers" :key="supplier.uuid" :value="supplier.uuid">
                     {{ supplier.name }}
                   </option>
                 </select>
@@ -978,75 +994,96 @@ onMounted(async () => {
         </ul>
 
         <div v-if="groupedItems.length === 0" class="shopping-page__empty">Aucun item.</div>
-        <section v-for="group in groupedItems" :key="group.key" class="shopping-group">
-          <h3>{{ group.label }}</h3>
-          <section v-for="subGroup in group.subGroups" :key="`${group.key}-${subGroup.key}`" class="shopping-rayon">
-            <h4>{{ subGroup.label }}</h4>
-            <template v-for="item in subGroup.items" :key="item.uuid">
-              <div
-                class="shopping-line"
-                :class="{
-                  'shopping-line--checked': item.checked && !isEditMode,
-                  'shopping-line--quantity-editing': quantityEditMode,
-                  'shopping-line--supplier-editing': supplierEditMode,
-                  'shopping-line--source-view': !quantityEditMode && !supplierEditMode,
-                  'shopping-line--selected': supplierEditMode && isSupplierItemSelected(item.uuid),
-                }"
-                :role="!quantityEditMode && !supplierEditMode ? 'checkbox' : undefined"
-                :aria-checked="!quantityEditMode && !supplierEditMode ? item.checked : undefined"
-                :aria-label="!quantityEditMode && !supplierEditMode ? `Cocher ${item.name}` : undefined"
-                :tabindex="!quantityEditMode && !supplierEditMode ? 0 : undefined"
-                @click="toggleShoppingItemCheckedFromLine($event, item)"
-                @keydown="handleShoppingLineKeydown($event, item)"
-                @keyup="handleShoppingLineKeyup($event, item)"
-              >
-                <input
-                  v-if="supplierEditMode"
-                  type="checkbox"
-                  :checked="isSupplierItemSelected(item.uuid)"
-                  :aria-label="`Sélectionner ${item.name}`"
-                  @click.stop
-                  @change="toggleSupplierItem(item.uuid, ($event.target as HTMLInputElement).checked)"
-                />
-                <input
-                  v-else-if="!quantityEditMode"
-                  type="checkbox"
-                  :checked="item.checked"
-                  :aria-label="`Cocher ${item.name}`"
-                  @click.stop
-                  @change="patchItem(item, { checked: ($event.target as HTMLInputElement).checked })"
-                />
-                <input
-                  v-if="quantityEditMode"
-                  v-model="quantityDrafts[item.uuid]"
-                  class="shopping-line__quantity-input"
-                  type="text"
-                  inputmode="decimal"
-                  :aria-label="`Quantité ${item.name}`"
-                />
-                <span v-if="quantityEditMode" class="shopping-line__unit">{{ item.unit || '—' }}</span>
-                <span v-else class="shopping-line__quantity">{{ formatQuantity(item) || '—' }}</span>
-                <span class="shopping-line__name">{{ item.name }}</span>
-                <span
-                  v-if="!quantityEditMode && !supplierEditMode"
-                  class="shopping-line__details-wrap"
-                  @click.stop
-                  @keydown.stop
+        <section v-for="(group, groupIndex) in groupedItems" :key="group.key" class="shopping-group">
+          <h3>
+            <button
+              type="button"
+              class="shopping-group__toggle"
+              :aria-expanded="!isGroupCollapsed(group.key)"
+              :aria-controls="`shopping-group-${groupingMode}-${groupIndex}`"
+              @click="toggleGroupCollapsed(group.key)"
+            >
+              <span>{{ group.label }}</span>
+              <span
+                class="shopping-group__toggle-icon"
+                :class="{ 'shopping-group__toggle-icon--collapsed': isGroupCollapsed(group.key) }"
+                aria-hidden="true"
+              >⌄</span>
+            </button>
+          </h3>
+          <div
+            v-show="!isGroupCollapsed(group.key)"
+            :id="`shopping-group-${groupingMode}-${groupIndex}`"
+            class="shopping-group__content"
+          >
+            <section v-for="subGroup in group.subGroups" :key="`${group.key}-${subGroup.key}`" class="shopping-rayon">
+              <h4>{{ subGroup.label }}</h4>
+              <template v-for="item in subGroup.items" :key="item.uuid">
+                <div
+                  class="shopping-line"
+                  :class="{
+                    'shopping-line--checked': item.checked && !isEditMode,
+                    'shopping-line--quantity-editing': quantityEditMode,
+                    'shopping-line--supplier-editing': supplierEditMode,
+                    'shopping-line--source-view': !quantityEditMode && !supplierEditMode,
+                    'shopping-line--selected': supplierEditMode && isSupplierItemSelected(item.uuid),
+                  }"
+                  :role="!quantityEditMode && !supplierEditMode ? 'checkbox' : undefined"
+                  :aria-checked="!quantityEditMode && !supplierEditMode ? item.checked : undefined"
+                  :aria-label="!quantityEditMode && !supplierEditMode ? `Cocher ${item.name}` : undefined"
+                  :tabindex="!quantityEditMode && !supplierEditMode ? 0 : undefined"
+                  @click="toggleShoppingItemCheckedFromLine($event, item)"
+                  @keydown="handleShoppingLineKeydown($event, item)"
+                  @keyup="handleShoppingLineKeyup($event, item)"
                 >
-                  <button
-                    type="button"
-                    class="shopping-line__details"
-                    :disabled="item.lines.length === 0"
-                    :aria-label="`Origine de ${item.name}`"
-                    title="Origine"
-                    @click="openSourceDetails(item)"
+                  <input
+                    v-if="supplierEditMode"
+                    type="checkbox"
+                    :checked="isSupplierItemSelected(item.uuid)"
+                    :aria-label="`Sélectionner ${item.name}`"
+                    @click.stop
+                    @change="toggleSupplierItem(item.uuid, ($event.target as HTMLInputElement).checked)"
+                  />
+                  <input
+                    v-else-if="!quantityEditMode"
+                    type="checkbox"
+                    :checked="item.checked"
+                    :aria-label="`Cocher ${item.name}`"
+                    @click.stop
+                    @change="patchItem(item, { checked: ($event.target as HTMLInputElement).checked })"
+                  />
+                  <input
+                    v-if="quantityEditMode"
+                    v-model="quantityDrafts[item.uuid]"
+                    class="shopping-line__quantity-input"
+                    type="text"
+                    inputmode="decimal"
+                    :aria-label="`Quantité ${item.name}`"
+                  />
+                  <span v-if="quantityEditMode" class="shopping-line__unit">{{ item.unit || '—' }}</span>
+                  <span v-else class="shopping-line__quantity">{{ formatQuantity(item) || '—' }}</span>
+                  <span class="shopping-line__name">{{ item.name }}</span>
+                  <span
+                    v-if="!quantityEditMode && !supplierEditMode"
+                    class="shopping-line__details-wrap"
+                    @click.stop
+                    @keydown.stop
                   >
-                    i
-                  </button>
-                </span>
-              </div>
-            </template>
-          </section>
+                    <button
+                      type="button"
+                      class="shopping-line__details"
+                      :disabled="item.lines.length === 0"
+                      :aria-label="`Origine de ${item.name}`"
+                      title="Origine"
+                      @click="openSourceDetails(item)"
+                    >
+                      i
+                    </button>
+                  </span>
+                </div>
+              </template>
+            </section>
+          </div>
         </section>
       </section>
 
@@ -2092,6 +2129,50 @@ onMounted(async () => {
   font-size: 1.12rem;
   font-style: italic;
   font-weight: 600;
+}
+
+.shopping-page .shopping-group__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 36px;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-style: inherit;
+  text-align: left;
+  transform: none;
+}
+
+.shopping-page .shopping-group__toggle:hover:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
+  color: color-mix(in srgb, var(--shopping-accent-dark) 78%, #000);
+  transform: none;
+}
+
+.shopping-group__toggle-icon {
+  flex: 0 0 auto;
+  font-family: system-ui, sans-serif;
+  font-size: 1.2rem;
+  font-style: normal;
+  line-height: 1;
+  transition: transform var(--transition-fast);
+}
+
+.shopping-group__toggle-icon--collapsed {
+  transform: rotate(-90deg);
+}
+
+.shopping-group__content {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
 }
 
 .shopping-rayon {

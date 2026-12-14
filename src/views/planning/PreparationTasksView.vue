@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import PreparationTaskSummary from '@/components/planning/PreparationTaskSummary.vue'
 import { mealPlannerService } from '@/services/mealPlannerService'
 import { useTenantPreferencesStore } from '@/stores/tenantPreferencesStore'
 import type {
@@ -71,11 +72,6 @@ const warningsFor = (task: PreparationTask): PreparationPlanningWarning[] => war
 ))
 
 const formatDateTime = (value: string): string => dateTimeFormatter.value.format(new Date(value))
-
-const targetLabel = (task: PreparationTask): string => {
-  const slot = preferencesStore.current?.meal_slots.find((candidate) => candidate.code === task.target_slot_code)
-  return slot?.label || task.target_slot_code || 'repas'
-}
 
 const toDateTimeLocal = (value: string): string => {
   return zonedDateTimeLocalFromIso(value, timezone.value)
@@ -173,33 +169,32 @@ onMounted(load)
           :key="task.uuid"
           :class="['preparation-task', { 'preparation-task--done': task.status === 'completed' }]"
         >
-          <button
-            type="button"
-            class="preparation-task__status"
-            :aria-label="task.status === 'completed' ? 'Rouvrir la préparation' : 'Marquer la préparation terminée'"
-            :disabled="actionTaskUuid === task.uuid"
-            @click="updateTask(task, { status: task.status === 'completed' ? 'todo' : 'completed' })"
-          >
-            {{ task.status === 'completed' ? '✓' : '' }}
-          </button>
-
           <article>
-            <header>
-              <div>
-                <time :datetime="task.scheduled_at">{{ formatDateTime(task.scheduled_at) }}</time>
-                <span v-if="task.provenance === 'automatic'" class="preparation-task__badge">automatique</span>
-                <span v-if="task.manual_override" class="preparation-task__badge preparation-task__badge--override">horaire ajusté</span>
-              </div>
-              <strong>{{ task.label }}</strong>
+            <header class="preparation-task__header">
+              <RouterLink
+                v-if="task.recipe_uuid"
+                :to="{ name: 'recipes-detail', params: { id: task.recipe_uuid } }"
+                class="preparation-task__recipe-link"
+                :aria-label="`Ouvrir la recette ${task.recipe_title || ''}`.trim()"
+              >
+                <PreparationTaskSummary :task="task" />
+              </RouterLink>
+              <PreparationTaskSummary v-else :task="task" />
+              <button
+                type="button"
+                class="preparation-task__status"
+                :aria-label="task.status === 'completed' ? 'Rouvrir la préparation' : 'Marquer la préparation terminée'"
+                :title="task.status === 'completed' ? 'Rouvrir' : 'Terminer'"
+                :disabled="actionTaskUuid === task.uuid"
+                @click="updateTask(task, { status: task.status === 'completed' ? 'todo' : 'completed' })"
+              >
+                {{ task.status === 'completed' ? '✓' : '' }}
+              </button>
             </header>
 
-            <p>
-              Pour {{ targetLabel(task) }} du
-              <time :datetime="task.target_meal_at">{{ formatDateTime(task.target_meal_at) }}</time>
-            </p>
-            <p class="preparation-task__origin">
-              Recette {{ task.recipe_title || task.recipe_uuid }} · version {{ task.recipe_version || 'inconnue' }}
-            </p>
+            <div v-if="task.manual_override" class="preparation-task__badges">
+              <span class="preparation-task__badge preparation-task__badge--override">horaire ajusté</span>
+            </div>
 
             <div v-if="warningsFor(task).length" class="preparation-task__warnings">
               <p v-for="warning in warningsFor(task)" :key="`${warning.code}-${warning.source_constraint_key}`">
@@ -281,7 +276,6 @@ onMounted(load)
 }
 
 .preparation-page__header span,
-.preparation-task__origin,
 .preparation-task small {
   color: var(--color-text-secondary);
 }
@@ -330,22 +324,47 @@ onMounted(load)
 }
 
 .preparation-task {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
-  gap: 14px;
+  position: relative;
+  overflow: hidden;
   padding: 18px;
-  border: 1px solid var(--color-border);
+  border: 1px solid color-mix(in srgb, var(--color-preparation) 34%, var(--color-border));
   border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  background: color-mix(in srgb, var(--color-preparation-soft) 64%, var(--color-surface));
   box-shadow: var(--shadow-sm);
 }
 
-.preparation-task--done article {
-  opacity: 0.62;
+.preparation-task::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  background: var(--color-preparation);
 }
 
-.preparation-task--done strong {
-  text-decoration: line-through;
+.preparation-task article {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.preparation-task__header {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 14px;
+}
+
+.preparation-task__recipe-link {
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  text-decoration: none;
+}
+
+.preparation-task__recipe-link:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--color-preparation) 55%, transparent);
+  outline-offset: 4px;
 }
 
 .preparation-task__status {
@@ -353,48 +372,32 @@ onMounted(load)
   height: 28px;
   min-height: 28px;
   padding: 0;
-  border: 2px solid var(--color-primary);
+  border: 2px solid var(--color-preparation);
   border-radius: 50%;
-  background: transparent;
-  color: var(--color-primary-dark);
+  background: var(--color-surface);
+  color: var(--color-preparation-dark);
+  cursor: pointer;
 }
 
-.preparation-task article,
-.preparation-task article > header {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
+.preparation-task--done .preparation-task__status {
+  color: var(--color-surface);
+  background: var(--color-preparation);
 }
 
-.preparation-task article > header div {
+.preparation-task__badges {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-}
-
-.preparation-task time {
-  color: var(--color-primary-dark);
-  font-weight: 760;
-}
-
-.preparation-task p {
-  margin: 0;
-}
-
-.preparation-task__origin {
-  overflow: hidden;
-  font-size: 0.78rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  gap: 6px;
+  padding-left: 71px;
 }
 
 .preparation-task__badge {
   padding: 3px 7px;
   border-radius: 999px;
-  color: var(--color-primary-dark);
-  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
-  font-size: 0.7rem;
+  color: var(--color-preparation-dark);
+  background: color-mix(in srgb, var(--color-preparation) 12%, var(--color-surface));
+  font-size: 0.62rem;
   font-weight: 800;
   text-transform: uppercase;
 }
@@ -412,13 +415,17 @@ onMounted(load)
   background: color-mix(in srgb, var(--color-danger) 7%, var(--color-surface));
 }
 
+.preparation-task__warnings p {
+  margin: 0;
+}
+
 .preparation-task details {
   margin-top: 4px;
 }
 
 .preparation-task summary {
   width: fit-content;
-  color: var(--color-primary-dark);
+  color: var(--color-preparation-dark);
   cursor: pointer;
   font-weight: 700;
 }
@@ -464,9 +471,15 @@ onMounted(load)
   }
 
   .preparation-task {
-    grid-template-columns: 28px minmax(0, 1fr);
-    gap: 10px;
-    padding: 14px;
+    padding: 13px;
+  }
+
+  .preparation-task__header {
+    gap: 8px;
+  }
+
+  .preparation-task__badges {
+    padding-left: 60px;
   }
 
   .preparation-task__schedule,

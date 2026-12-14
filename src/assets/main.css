@@ -24,6 +24,12 @@
   --color-focus: #8b5635;
   --color-accent-soft: #f4e9dc;
   --color-accent-softer: #faf4ec;
+  --color-preparation: #b66a2c;
+  --color-preparation-dark: #854619;
+  --color-preparation-soft: #fbefe4;
+  --color-routine: #39747e;
+  --color-routine-dark: #245861;
+  --color-routine-soft: #edf5f5;
   --color-overlay: rgba(48, 34, 24, 0.42);
   --font-editorial: Georgia, 'Times New Roman', serif;
   --page-max-width: 1240px;

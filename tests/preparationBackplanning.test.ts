@@ -20,15 +20,19 @@ test('previews generated preparation tasks before confirming a recipe occurrence
 })
 
 test('exposes a responsive preparation timeline with provenance and reversible overrides', async () => {
-  const [view, app, router] = await Promise.all([
+  const [view, summary, app, router] = await Promise.all([
     source('../src/views/planning/PreparationTasksView.vue'),
+    source('../src/components/planning/PreparationTaskSummary.vue'),
     source('../src/App.vue'),
     source('../src/router/index.ts'),
   ])
 
   assert.match(view, /À préparer/)
-  assert.match(view, /task\.recipe_title \|\| task\.recipe_uuid/)
-  assert.match(view, /targetLabel\(task\)/)
+  assert.match(view, /PreparationTaskSummary/)
+  assert.match(summary, /props\.task\.recipe_title \|\| props\.task\.recipe_uuid/)
+  assert.match(summary, /task\.label/)
+  assert.match(view, /name: 'recipes-detail'/)
+  assert.doesNotMatch(view, /targetSummary/)
   assert.match(view, /revert_to_calculated: true/)
   assert.match(view, /task\.meal_plan_uuid === updated\.meal_plan_uuid/)
   assert.match(view, /@media \(max-width: 640px\)/)

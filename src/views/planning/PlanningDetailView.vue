@@ -10,6 +10,7 @@ import { collectPlanIngredientNames } from '@/components/planning/shoppingProjec
 import { mealPlannerService } from '@/services/mealPlannerService'
 import { useMealPlanStore } from '@/stores/mealPlanStore'
 import { useHouseholdMembersStore } from '@/stores/householdMembersStore'
+import { useTenantPreferencesStore } from '@/stores/tenantPreferencesStore'
 import type { MealPlanStatus, ShoppingProjection, SlotPatchOperation } from '@/types/mealPlan'
 
 const props = defineProps<{ uuid: string }>()
@@ -17,6 +18,7 @@ const props = defineProps<{ uuid: string }>()
 const router = useRouter()
 const store = useMealPlanStore()
 const membersStore = useHouseholdMembersStore()
+const preferencesStore = useTenantPreferencesStore()
 const membersLoaded = ref(false)
 const projection = ref<ShoppingProjection | null>(null)
 const projectionLoading = ref(false)
@@ -27,6 +29,12 @@ const plan = computed(() => store.current)
 const hasRequestedPlan = computed(() => plan.value?.uuid === props.uuid)
 const canDelete = computed(() => plan.value?.status === 'draft' || plan.value?.status === 'abandoned')
 const projectionIngredientNames = computed(() => collectPlanIngredientNames(plan.value))
+const mealLabels = computed<Record<string, string>>(() => Object.fromEntries(
+  (preferencesStore.current?.meal_slots ?? []).map((slot) => [slot.code, slot.label]),
+))
+const mealSlotTimes = computed<Record<string, string>>(() => Object.fromEntries(
+  (preferencesStore.current?.meal_slots ?? []).map((slot) => [slot.code, (slot.local_time || '').slice(0, 5)]),
+))
 
 const loadProjection = async (): Promise<void> => {
   const planUuid = plan.value?.uuid
@@ -103,7 +111,7 @@ onMounted(() => {
     await membersStore.fetchMembers()
     membersLoaded.value = true
     if (membersStore.members.length && !membersStore.error) {
-      await loadPlan()
+      await Promise.all([loadPlan(), preferencesStore.fetchPreferences()])
     }
   })()
 })
@@ -141,6 +149,9 @@ onMounted(() => {
       <section class="planning-detail__layout">
         <MealPlanWeekGrid
           :plan="plan"
+          :meal-labels="mealLabels"
+          :meal-slot-times="mealSlotTimes"
+          :timezone="preferencesStore.current?.timezone || 'Europe/Paris'"
           :readonly="store.isReadonly"
           :household-members="membersStore.members"
           :uses-named-members="true"

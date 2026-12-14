@@ -119,6 +119,7 @@ onMounted(async () => {
         :plan="store.current"
         :meal-labels="mealLabels"
         :meal-slot-times="mealSlotTimes"
+        :timezone="preferencesStore.current?.timezone || 'Europe/Paris'"
         :visible-slot-codes="activeMealSlotCodes"
         :household-members="membersStore.members"
         :uses-named-members="true"

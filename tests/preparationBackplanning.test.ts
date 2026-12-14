@@ -36,6 +36,20 @@ test('exposes a responsive preparation timeline with provenance and reversible o
   assert.match(router, /name: 'planning-preparations'/)
 })
 
+test('projects preparation information into the relevant planning meals', async () => {
+  const [grid, cell, config] = await Promise.all([
+    source('../src/components/planning/MealPlanWeekGrid.vue'),
+    source('../src/components/planning/MealSlotCell.vue'),
+    source('../src/config/preparationPlanning.ts'),
+  ])
+
+  assert.match(grid, /projectPreparationTasksToMealSlots/)
+  assert.match(grid, /:preparation-tasks="preparationTasksFor\(day\.date, slotCode\)"/)
+  assert.match(cell, /MealSlotPreparationTasks/)
+  assert.match(cell, /À préparer/)
+  assert.match(config, /SAME_MEAL_PREPARATION_THRESHOLD_MINUTES = 60/)
+})
+
 test('configures local meal times and the household IANA timezone', async () => {
   const preferences = await source('../src/views/planning/PlanningMealPreferencesView.vue')
 

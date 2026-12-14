@@ -6,6 +6,11 @@ import { chatService } from '@/services/chatService'
 import { useMealPlanStore } from '@/stores/mealPlanStore'
 import type { ChatEvent, ChatMessage, ChatSession, MutationProposal } from '@/types/chat'
 import { appliedPlanningPatchFrom } from '@/utils/chatPlanningPatch'
+import {
+  chatStreamErrorMessage,
+  chatUserFacingMessage,
+  proposalFailureMessage,
+} from '@/utils/chatErrorMessage'
 import { proposalReplyIntent } from '@/utils/chatProposalReply'
 import { createClientUuid } from '@/utils/clientUuid'
 
@@ -35,30 +40,6 @@ const isPendingProposalMessage = (message: ChatMessage): boolean => (
   activeProposal.value?.status === 'pending'
   && message.proposal_id === activeProposal.value.uuid
 )
-
-const uncertainResultMessage = 'Je ne peux pas confirmer que la modification a été enregistrée. Vérifiez le planning avant de réessayer, pour éviter un doublon.'
-
-const userFacingMessage = (value: string): string => {
-  const normalized = value.toLocaleLowerCase('fr-FR')
-  if (
-    normalized.includes('résultat mcp incertain')
-    || normalized.includes("l'écriture ne sera pas rejouée")
-    || normalized.includes('aucun retry automatique')
-  ) return uncertainResultMessage
-  if (normalized.includes('ce seul json') || normalized.includes('observations récentes')) {
-    return 'Je n’ai pas réussi à comprendre cette demande. Reformulez-la simplement et je réessaierai.'
-  }
-  return value
-}
-
-const streamErrorMessage = (event: ChatEvent): string => {
-  const code = String(event.data.code ?? '')
-  const message = String(event.data.message ?? '')
-  if (code === 'execution_in_doubt' || message.toLocaleLowerCase('fr-FR').includes('mcp')) {
-    return uncertainResultMessage
-  }
-  return 'Je n’ai pas pu terminer cette demande. Rien n’a été modifié ; vous pouvez réessayer.'
-}
 
 const scrollToBottom = async (): Promise<void> => {
   await nextTick()
@@ -212,7 +193,7 @@ const handleEvent = (event: ChatEvent, assistant: ChatMessage): boolean => {
       return false
     case 'error':
       errorMessage.value = ''
-      if (!assistant.content) assistant.content = streamErrorMessage(event)
+      if (!assistant.content) assistant.content = chatStreamErrorMessage(event)
       progress.value = 'Demande non terminée'
       return true
     case 'completed':
@@ -268,7 +249,7 @@ const send = async (): Promise<void> => {
     state.value = 'idle'
     if (!streamFailed) await refreshSession()
   } catch (error) {
-    const message = error instanceof Error ? userFacingMessage(error.message) : 'Le chat est indisponible'
+    const message = error instanceof Error ? chatUserFacingMessage(error.message) : 'Le chat est indisponible'
     if (assistant) {
       if (!assistant.content) assistant.content = message
       errorMessage.value = ''
@@ -374,17 +355,19 @@ const confirmProposal = async (appendReply = true): Promise<void> => {
     activeProposal.value = null
     progress.value = 'Action terminée'
     state.value = 'idle'
-  } catch {
+  } catch (error) {
     let rereadStatus = proposal.status
     try {
-      activeProposal.value = await chatService.getProposal(proposal.uuid)
-      rereadStatus = activeProposal.value.status
+      const reread = await chatService.getProposal(proposal.uuid)
+      rereadStatus = reread.status
+      activeProposal.value = reread.status === 'pending' ? reread : null
     } catch {
       // Keep the last known status and explain the outcome in plain language.
     }
-    const message = rereadStatus === 'in_doubt'
-      ? 'Je n’ai pas pu vérifier si l’action a abouti. Je ne l’ai pas rejouée pour éviter un doublon.'
-      : 'Je n’ai pas pu appliquer cette action. Vous pouvez reformuler votre demande et réessayer.'
+    const message = proposalFailureMessage(
+      rereadStatus,
+      error instanceof Error ? error.message : '',
+    )
     messages.value.push(temporaryMessage('assistant', message))
     progress.value = 'Action non terminée'
     state.value = 'idle'
@@ -493,7 +476,7 @@ onBeforeUnmount(() => {
               <span aria-hidden="true"></span>
             </div>
             <div v-else class="chat-message__bubble">
-              <p class="chat-message__text">{{ userFacingMessage(message.content) }}</p>
+              <p class="chat-message__text">{{ chatUserFacingMessage(message.content) }}</p>
               <div
                 v-if="isPendingProposalMessage(message)"
                 class="chat-message__choices"

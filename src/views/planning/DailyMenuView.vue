@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import HouseholdMemberAvatarStack from '@/components/planning/HouseholdMemberAvatarStack.vue'
 import MealSlotCell from '@/components/planning/MealSlotCell.vue'
 import PlanningMembersRequired from '@/components/planning/PlanningMembersRequired.vue'
 import { hasDailyMealContent } from '@/components/planning/dailyMealVisibility'
 import { resolveMealSlotDefinitions } from '@/components/planning/mealSlotDefinitions'
 import MealPreparationLayer from '@/components/planning/MealPreparationLayer.vue'
+import {
+  projectPreparationTasksToMealSlots,
+  type PreparationTaskPlacement,
+} from '@/components/planning/preparationTaskPlacement'
+import { membersForIds } from '@/components/planning/memberDisplay'
 import ResourceLayerDock from '@/components/resources/ResourceLayerDock.vue'
 import type { MealCalendarParams } from '@/services/mealPlannerService'
 import { useHouseholdMembersStore } from '@/stores/householdMembersStore'
@@ -83,6 +89,10 @@ const availableSlotRows = computed(() => availableMealSlots.value.map((slot) => 
   label: slot.label,
 })))
 
+const mealSlotTimes = computed<Record<string, string>>(() => Object.fromEntries(
+  availableMealSlots.value.map((slot) => [slot.code, (slot.local_time || '').slice(0, 5)]),
+))
+
 const mealSlotTimeFor = (slotCode: string): string | undefined => (
   availableMealSlots.value.find((slot) => slot.code === slotCode)?.local_time?.slice(0, 5)
 )
@@ -93,9 +103,26 @@ const slotByCode = computed(() => new Map(
     .map((slot) => [slot.slot_code, slot] as const),
 ))
 
-const visibleMealSlots = computed(() => availableMealSlots.value.filter((meal) => {
-  return hasDailyMealContent(slotByCode.value.get(meal.code))
+const preparationTasksBySlot = computed(() => projectPreparationTasksToMealSlots({
+  tasks: store.current?.preparation_tasks ?? [],
+  slotDates: [selectedDate.value],
+  slotCodes: availableMealSlots.value.map((slot) => slot.code),
+  mealSlotTimes: mealSlotTimes.value,
+  timezone: preferencesStore.current?.timezone || 'Europe/Paris',
 }))
+
+const preparationTasksFor = (slotCode: string): PreparationTaskPlacement[] => (
+  preparationTasksBySlot.value.get(`${selectedDate.value}:${slotCode}`) ?? []
+)
+
+const visibleMealSlots = computed(() => availableMealSlots.value.filter((meal) => {
+  return hasDailyMealContent(slotByCode.value.get(meal.code)) || preparationTasksFor(meal.code).length > 0
+}))
+
+const membersForMeal = (slotCode: string) => membersForIds(
+  mealSlotFor(slotCode).member_ids ?? [],
+  membersStore.members,
+)
 
 const mealSlotFor = (slotCode: string): MealSlot => slotByCode.value.get(slotCode) ?? {
   date: selectedDate.value,
@@ -258,13 +285,24 @@ onMounted(async () => {
           :key="meal.code"
           class="daily-menu-page__meal"
         >
-          <h2>{{ meal.label }}</h2>
+          <header class="daily-menu-page__meal-header">
+            <h2>{{ meal.label }}</h2>
+            <HouseholdMemberAvatarStack
+              v-if="membersForMeal(meal.code).length"
+              :members="membersForMeal(meal.code)"
+              ringed
+              size="md"
+            />
+          </header>
           <div class="daily-menu-page__slot">
             <MealSlotCell
               :slot="mealSlotFor(meal.code)"
               :meal-label="meal.label"
               :meal-local-time="mealSlotTimeFor(meal.code)"
+              :preparation-tasks="preparationTasksFor(meal.code)"
+              :timezone="preferencesStore.current?.timezone || 'Europe/Paris'"
               :show-meal-label="false"
+              :show-expanded-participants="false"
               expanded
               :household-members="membersStore.members"
               :uses-named-members="true"
@@ -412,6 +450,18 @@ onMounted(async () => {
   font-size: 1.2rem;
   font-style: italic;
   font-weight: 600;
+}
+
+.daily-menu-page__meal-header {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.daily-menu-page__meal-header :deep(.member-avatar-stack) {
+  flex: 0 0 auto;
 }
 
 .daily-menu-page__slot {

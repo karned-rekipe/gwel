@@ -19,15 +19,16 @@ test('computes the deterministic weekly repetition estimate', () => {
   }), 0)
 })
 
-test('keeps generated occurrences explicit and locally skippable', async () => {
+test('keeps generated occurrences visual and free of inline actions', async () => {
   const cell = await readFile(new URL('../src/components/planning/MealSlotCell.vue', import.meta.url), 'utf8')
 
-  assert.match(cell, /Automatique/)
-  assert.match(cell, /skipOccurrence\([\s\S]*?occurrence\.routine_uuid,[\s\S]*?occurrence\.occurrence_date,[\s\S]*?occurrence\.slot_code/)
-  assert.match(cell, /@click\.stop="skipRoutineOccurrence\(occurrence\)"/)
   assert.match(cell, /class="meal-slot__content"/)
-  assert.match(cell, /@keydown\.enter\.stop/)
-  assert.match(cell, /@keydown\.space\.stop/)
+  assert.match(cell, /ingredientNames\.join\(', '\)/)
+  assert.match(cell, /<strong>\{\{ occurrence\.label \}\}<\/strong>/)
+  assert.doesNotMatch(cell, /memberMealRoutineService/)
+  assert.doesNotMatch(cell, /skipRoutineOccurrence/)
+  assert.doesNotMatch(cell, />\s*Ignorer\s*</)
+  assert.doesNotMatch(cell, />\s*Récurrence\s*</)
 })
 
 test('manages routines from each household member card', async () => {

@@ -6,9 +6,9 @@ import IngredientPicker from '@/components/planning/IngredientPicker.vue'
 import MealItemRow from '@/components/planning/MealItemRow.vue'
 import MealSlotPreparationTasks from '@/components/planning/MealSlotPreparationTasks.vue'
 import MemberSelector from '@/components/planning/MemberSelector.vue'
+import PlanningSourceThumbnails from '@/components/planning/PlanningSourceThumbnails.vue'
 import PlanningRecipePreviewModal from '@/components/planning/PlanningRecipePreviewModal.vue'
 import RecipePicker from '@/components/planning/RecipePicker.vue'
-import { memberMealRoutineService } from '@/services/memberMealRoutineService'
 import { mealPlannerService } from '@/services/mealPlannerService'
 import {
   mealSlotActions,
@@ -44,6 +44,7 @@ const props = defineProps<{
   usesNamedMembers?: boolean
   availableSlotRows?: MoveSlotRow[]
   openRecipeDetails?: boolean
+  showExpandedParticipants?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -88,8 +89,6 @@ const wishlist = useRecipeWishlistStore()
 const preferencesStore = useTenantPreferencesStore()
 const ingredientCatalog = useIngredientCatalogStore()
 const ingredientWishlist = useIngredientWishlistStore()
-const skippingRoutineUuid = ref<string | null>(null)
-const routineError = ref<string | null>(null)
 
 const mealLabel = computed(() => props.mealLabel ?? formatMealLabel(props.slot.slot_code))
 const plannedItemCount = computed(() => props.slot.items.length)
@@ -162,31 +161,21 @@ const routineMemberName = (occurrence: MemberRoutineOccurrence): string => (
   props.householdMembers?.find((member) => member.uuid === occurrence.member_id)?.name ?? 'Membre'
 )
 
-const routineSourceLabel = (occurrence: MemberRoutineOccurrence): string => {
-  if (occurrence.source_type === 'recipe') {
-    return occurrence.recipe_snapshot?.title ?? 'Recette'
-  }
-  if (occurrence.ingredients.length === 1) {
-    return occurrence.ingredients[0]?.name ?? '1 ingrédient'
-  }
-  return `${occurrence.ingredients.length} ingrédients`
+const routineMembers = (occurrence: MemberRoutineOccurrence): HouseholdMember[] => {
+  const member = props.householdMembers?.find((candidate) => candidate.uuid === occurrence.member_id)
+  return member ? [member] : []
 }
 
-const skipRoutineOccurrence = async (occurrence: MemberRoutineOccurrence): Promise<void> => {
-  routineError.value = null
-  skippingRoutineUuid.value = occurrence.routine_uuid
-  try {
-    await memberMealRoutineService.skipOccurrence(
-      occurrence.routine_uuid,
-      occurrence.occurrence_date,
-      occurrence.slot_code,
-    )
-    emit('routineChanged')
-  } catch (err) {
-    routineError.value = err instanceof Error ? err.message : 'Impossible d’ignorer cette occurrence.'
-  } finally {
-    skippingRoutineUuid.value = null
+const routineSourceLabel = (occurrence: MemberRoutineOccurrence): string => {
+  if (occurrence.source_type === 'recipe') {
+    return occurrence.recipe_snapshot?.title?.trim() || 'Recette'
   }
+
+  const ingredientNames = occurrence.ingredients
+    .map((ingredient) => ingredient.name?.trim())
+    .filter((name): name is string => Boolean(name))
+
+  return ingredientNames.length ? ingredientNames.join(', ') : 'Ingrédient'
 }
 
 const isoFromDate = (value: Date): string => {
@@ -701,7 +690,7 @@ const addNote = (): void => {
     </div>
 
     <section
-      v-if="expanded && usesNamedMembers && slotMembers.length"
+      v-if="expanded && showExpandedParticipants !== false && usesNamedMembers && slotMembers.length"
       class="meal-slot__participants"
       aria-label="Participants du repas"
     >
@@ -713,7 +702,7 @@ const addNote = (): void => {
     </section>
 
     <div
-      v-else-if="expanded && !usesNamedMembers && slotHeadcount"
+      v-else-if="expanded && showExpandedParticipants !== false && !usesNamedMembers && slotHeadcount"
       class="meal-slot__participants"
       :aria-label="slotHeadcountLabel"
     >
@@ -724,34 +713,32 @@ const addNote = (): void => {
       <MealSlotPreparationTasks
         v-if="preparationTasks.length"
         :placements="preparationTasks"
-        :timezone="timezone || 'Europe/Paris'"
-        :available-slot-rows="availableSlotRows"
       />
 
       <section v-if="routineOccurrences.length" class="meal-slot__routines" aria-label="Habitudes automatiques">
         <article v-for="occurrence in routineOccurrences" :key="occurrence.uuid">
-          <span class="meal-slot__routine-icon" aria-hidden="true">↻</span>
-          <div>
+          <PlanningSourceThumbnails
+            :recipe-uuid="occurrence.recipe_uuid"
+            :recipe-title="occurrence.recipe_snapshot?.title"
+            :ingredients="occurrence.ingredients"
+          />
+          <div class="meal-slot__routine-copy">
             <strong>{{ occurrence.label }}</strong>
-            <span>
-              {{ routineMemberName(occurrence) }} · {{ routineSourceLabel(occurrence) }} ·
-              {{ occurrence.repetitions }} fois
-            </span>
+            <span>{{ routineSourceLabel(occurrence) }}</span>
           </div>
-          <span class="meal-slot__automatic">Automatique</span>
-          <button
-            v-if="!readonly"
-            type="button"
-            :disabled="skippingRoutineUuid === occurrence.routine_uuid"
-            :aria-label="`Ignorer ${occurrence.label} le ${occurrence.occurrence_date}`"
-            @click.stop="skipRoutineOccurrence(occurrence)"
-            @keydown.enter.stop
-            @keydown.space.stop
-          >
-            Ignorer
-          </button>
+          <HouseholdMemberAvatarStack
+            v-if="routineMembers(occurrence).length"
+            :members="routineMembers(occurrence)"
+            ringed
+            size="md"
+          />
+          <span
+            v-else
+            class="meal-slot__routine-member-fallback"
+            :title="routineMemberName(occurrence)"
+            aria-hidden="true"
+          >?</span>
         </article>
-        <p v-if="routineError" class="meal-slot__routine-error">{{ routineError }}</p>
       </section>
 
       <div v-if="slot.items.length" class="meal-slot__items">
@@ -825,8 +812,6 @@ const addNote = (): void => {
               </header>
               <MealSlotPreparationTasks
                 :placements="preparationTasks"
-                :timezone="timezone || 'Europe/Paris'"
-                :available-slot-rows="availableSlotRows"
               />
             </section>
 
@@ -1277,73 +1262,65 @@ const addNote = (): void => {
 }
 
 .meal-slot__routines article {
+  position: relative;
   min-width: 0;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  gap: 6px;
+  overflow: hidden;
+  display: flex;
+  gap: 9px;
   align-items: center;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 24%, var(--color-border));
+  border: 1px solid color-mix(in srgb, var(--color-routine) 34%, var(--color-border));
   border-radius: var(--radius-sm);
-  padding: 6px;
-  background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
+  padding: 8px 8px 8px 12px;
+  background: var(--color-routine-soft);
 }
 
-.meal-slot__routines article > div {
+.meal-slot__routines article::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--color-routine);
+}
+
+.meal-slot__routine-copy {
+  flex: 1 1 auto;
   min-width: 0;
   display: grid;
   gap: 1px;
 }
 
-.meal-slot__routines article strong,
-.meal-slot__routines article div span {
+.meal-slot__routine-copy strong,
+.meal-slot__routine-copy > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.meal-slot__routines article strong {
-  font-size: 0.75rem;
+.meal-slot__routine-copy strong {
+  font-size: 0.78rem;
+  line-height: 1.2;
 }
 
-.meal-slot__routines article div span {
+.meal-slot__routine-copy > span {
   color: var(--color-text-secondary);
-  font-size: 0.66rem;
+  font-size: 0.64rem;
 }
 
-.meal-slot__routine-icon,
-.meal-slot__automatic {
-  color: var(--color-primary);
-}
-
-.meal-slot__automatic {
+.meal-slot__routine-member-fallback {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--color-routine);
   border-radius: var(--radius-full);
-  padding: 2px 6px;
-  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
-  font-size: 0.62rem;
-  font-weight: 750;
-}
-
-.meal-slot__routines button {
-  min-height: 28px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: 4px 7px;
+  color: var(--color-routine-dark);
   background: var(--color-surface);
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: 0.68rem;
-  cursor: pointer;
-}
-
-.meal-slot__routine-error {
-  margin: 0;
-  color: var(--color-danger);
   font-size: 0.7rem;
+  font-weight: 800;
 }
 
 .meal-slot--expanded .meal-slot__routines article {
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  padding: 9px;
+  padding: 9px 10px 9px 13px;
 }
 
 .meal-slot--expanded .meal-slot__items {

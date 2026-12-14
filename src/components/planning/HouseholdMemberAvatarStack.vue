@@ -5,43 +5,63 @@ import type { HouseholdMember } from '@/types/householdMember'
 
 const props = withDefaults(defineProps<{
   members: HouseholdMember[]
-  maxVisible?: number
+  ringed?: boolean
+  size?: 'sm' | 'md'
 }>(), {
-  maxVisible: 4,
+  ringed: false,
+  size: 'sm',
 })
 
-const visibleMembers = computed(() => props.members.slice(0, props.maxVisible))
-const hiddenCount = computed(() => Math.max(props.members.length - visibleMembers.value.length, 0))
+const accessibleLabel = computed(() => props.members.map((member) => member.name).join(', '))
+
+const avatarStyle = (member: HouseholdMember): Record<string, string | undefined> => ({
+  backgroundColor: props.ringed ? undefined : member.color,
+  borderColor: props.ringed ? member.color : undefined,
+  color: props.ringed ? member.color : textColorFor(member.color),
+})
 </script>
 
 <template>
-  <span v-if="visibleMembers.length" class="member-avatar-stack" aria-hidden="true">
+  <span
+    v-if="members.length"
+    class="member-avatar-stack"
+    :class="[
+      `member-avatar-stack--${size}`,
+      { 'member-avatar-stack--ringed': ringed },
+    ]"
+    role="img"
+    :aria-label="accessibleLabel"
+  >
     <span
-      v-for="member in visibleMembers"
+      v-for="member in members"
       :key="member.uuid"
       class="member-avatar-stack__avatar"
-      :style="{ backgroundColor: member.color, color: textColorFor(member.color) }"
+      :style="avatarStyle(member)"
       :title="member.name"
     >
-      <img v-if="member.avatar_data" :src="member.avatar_data" :alt="member.name" />
+      <img v-if="member.avatar_data" :src="member.avatar_data" alt="" />
       <span v-else>{{ initialsFor(member.name) }}</span>
     </span>
-    <strong v-if="hiddenCount" class="member-avatar-stack__more">+{{ hiddenCount }}</strong>
   </span>
 </template>
 
 <style scoped>
 .member-avatar-stack {
+  --member-avatar-size: 18px;
+
   display: inline-flex;
   align-items: center;
   min-width: 0;
   padding-left: 6px;
 }
 
-.member-avatar-stack__avatar,
-.member-avatar-stack__more {
-  width: 18px;
-  height: 18px;
+.member-avatar-stack--md {
+  --member-avatar-size: 30px;
+}
+
+.member-avatar-stack__avatar {
+  width: var(--member-avatar-size);
+  height: var(--member-avatar-size);
   overflow: hidden;
   display: inline-grid;
   place-items: center;
@@ -54,6 +74,20 @@ const hiddenCount = computed(() => Math.max(props.members.length - visibleMember
   line-height: 1;
 }
 
+.member-avatar-stack--md .member-avatar-stack__avatar {
+  font-size: 0.68rem;
+}
+
+.member-avatar-stack--ringed .member-avatar-stack__avatar {
+  border-width: 2px;
+  background: color-mix(in srgb, currentColor 9%, var(--color-surface));
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+.member-avatar-stack--ringed .member-avatar-stack__avatar img {
+  border-radius: inherit;
+}
+
 .member-avatar-stack__avatar img {
   width: 100%;
   height: 100%;
@@ -61,11 +95,4 @@ const hiddenCount = computed(() => Math.max(props.members.length - visibleMember
   object-fit: cover;
 }
 
-.member-avatar-stack__more {
-  width: auto;
-  min-width: 21px;
-  padding: 0 5px;
-  background: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
-  color: var(--color-primary);
-}
 </style>

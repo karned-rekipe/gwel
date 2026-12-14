@@ -106,6 +106,14 @@ watch(
             Planning
           </RouterLink>
           <RouterLink
+            to="/planning/preparations"
+            class="app-shell__link"
+            active-class="app-shell__link--active"
+            @click="closeMenu"
+          >
+            À préparer
+          </RouterLink>
+          <RouterLink
             to="/ingredients"
             class="app-shell__link"
             active-class="app-shell__link--active"

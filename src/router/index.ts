@@ -169,6 +169,14 @@ const router = createRouter({
       redirect: { name: 'planning-list' },
     },
     {
+      path: '/planning/preparations',
+      name: 'planning-preparations',
+      component: () => import('../views/planning/PreparationTasksView.vue'),
+      meta: {
+        title: 'À préparer',
+      },
+    },
+    {
       path: '/planning/preferences',
       name: 'planning-preferences',
       redirect: { name: 'planning-list', query: { settings: 'hub' } },

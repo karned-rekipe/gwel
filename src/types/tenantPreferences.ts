@@ -11,6 +11,7 @@ export interface MealSlotDefinition {
   code: string
   label: string
   position: number
+  local_time?: string
 }
 
 export interface TenantPreferences {
@@ -19,10 +20,12 @@ export interface TenantPreferences {
   exclusions: TenantPreferenceExclusions
   favorites: TenantPreferenceFavorites
   meal_slots: MealSlotDefinition[]
+  timezone?: string
 }
 
 export interface TenantPreferencesUpdate {
   exclusions: TenantPreferenceExclusions
   favorites: TenantPreferenceFavorites
   meal_slots: MealSlotDefinition[]
+  timezone: string
 }

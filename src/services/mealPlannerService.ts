@@ -7,6 +7,10 @@ import type {
   MealPlanStatus,
   MealPlanSummary,
   MealPlanUpdate,
+  PreparationPlanningWarning,
+  PreparationPreview,
+  PreparationTask,
+  PreparationTaskStatus,
   ShoppingProjection,
   SlotPatchOperation,
 } from '@/types/mealPlan'
@@ -130,6 +134,52 @@ export const mealPlannerService = {
     if (!response.data.data) {
       throw new Error('Projection shopping indisponible')
     }
+    return response.data.data
+  },
+
+  async previewPreparation(input: {
+    recipe_uuid: string
+    slot_date: string
+    slot_code: string
+    service_time?: string | null
+    headcount: number
+  }): Promise<PreparationPreview> {
+    const response = await mealPlannerApi.post<ApiResponse<PreparationPreview>>('/preparation-tasks/preview', input)
+    if (!response.data.data) throw new Error('Aperçu des préparations indisponible.')
+    return response.data.data
+  },
+
+  async listPreparationTasks(params: {
+    date_from?: string
+    date_to?: string
+    status?: PreparationTaskStatus
+  } = {}): Promise<PreparationTask[]> {
+    const response = await mealPlannerApi.get<ApiResponse<PreparationTask[]>>('/preparation-tasks/', {
+      params: cleanParams(params),
+    })
+    return response.data.data ?? []
+  },
+
+  async listPreparationWarnings(): Promise<PreparationPlanningWarning[]> {
+    const response = await mealPlannerApi.get<ApiResponse<PreparationPlanningWarning[]>>('/preparation-tasks/warnings')
+    return response.data.data ?? []
+  },
+
+  async updatePreparationTask(
+    task: PreparationTask,
+    input: {
+      status?: PreparationTaskStatus
+      scheduled_at?: string
+      revert_to_calculated?: boolean
+    },
+  ): Promise<PreparationTask> {
+    if (!task.plan_version) throw new Error('Version du plan de préparation manquante.')
+    const response = await mealPlannerApi.patch<ApiResponse<PreparationTask>>(
+      `/preparation-tasks/${task.uuid}`,
+      input,
+      { headers: { 'If-Match': `W/"${task.plan_version}"` } },
+    )
+    if (!response.data.data) throw new Error('Mise à jour de la préparation impossible.')
     return response.data.data
   },
 }

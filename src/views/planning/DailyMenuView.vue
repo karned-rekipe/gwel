@@ -83,6 +83,10 @@ const availableSlotRows = computed(() => availableMealSlots.value.map((slot) => 
   label: slot.label,
 })))
 
+const mealSlotTimeFor = (slotCode: string): string | undefined => (
+  availableMealSlots.value.find((slot) => slot.code === slotCode)?.local_time?.slice(0, 5)
+)
+
 const slotByCode = computed(() => new Map(
   (store.current?.slots ?? [])
     .filter((slot) => slot.date === selectedDate.value)
@@ -259,6 +263,7 @@ onMounted(async () => {
             <MealSlotCell
               :slot="mealSlotFor(meal.code)"
               :meal-label="meal.label"
+              :meal-local-time="mealSlotTimeFor(meal.code)"
               :show-meal-label="false"
               expanded
               :household-members="membersStore.members"

@@ -339,6 +339,26 @@ export interface RecipeEquipment {
   quantity?: number | null
 }
 
+export type PreparationConstraintKind =
+  | 'active'
+  | 'cooking'
+  | 'resting'
+  | 'marinating'
+  | 'soaking'
+  | 'thawing'
+  | 'waiting'
+
+export interface RecipePreparationConstraint {
+  key: string
+  label: string
+  kind: PreparationConstraintKind
+  duration_type: 'active' | 'passive'
+  duration_minutes: number
+  depends_on: string[]
+  reminder_lead_minutes?: number | null
+  scales_with_servings: boolean
+}
+
 export interface RecipeStep {
   uuid?: string
   name: string
@@ -346,6 +366,7 @@ export interface RecipeStep {
   cooking_time?: number | null
   rest_time?: number | null
   preparation_time?: number | null
+  timing_constraints?: RecipePreparationConstraint[]
   main_image?: string | null
   secondary_images: string[]
   rank: number
@@ -428,6 +449,7 @@ export interface RecipeFormStep {
   preparationTime: string
   cookingTime: string
   restTime: string
+  timingConstraints: RecipePreparationConstraint[]
 }
 
 export interface RecipeFormComponent {

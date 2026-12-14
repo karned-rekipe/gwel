@@ -10,6 +10,7 @@ const defaultPreferences = (): TenantPreferences => ({
   exclusions: { ingredients: [], groups: [] },
   favorites: { recipes: [] },
   meal_slots: [],
+  timezone: 'Europe/Paris',
 })
 
 export const useTenantPreferencesStore = defineStore('tenantPreferences', () => {

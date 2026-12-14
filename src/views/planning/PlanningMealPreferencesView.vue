@@ -10,13 +10,22 @@ const saving = ref(false)
 const success = ref<string | null>(null)
 
 const defaultMealSlots: MealSlotDefinition[] = [
-  { code: 'lunch', label: 'Déjeuner', position: 0 },
-  { code: 'dinner', label: 'Dîner', position: 1 },
+  { code: 'lunch', label: 'Déjeuner', position: 0, local_time: '12:00:00' },
+  { code: 'dinner', label: 'Dîner', position: 1, local_time: '20:00:00' },
 ]
 
 const form = reactive({
   mealSlots: 'Déjeuner\nDîner',
+  mealSlotTimes: {} as Record<string, string>,
+  timezone: 'Europe/Paris',
 })
+
+const defaultTimeFor = (code: string): string => ({
+  breakfast: '08:00',
+  lunch: '12:00',
+  snack: '16:00',
+  dinner: '20:00',
+}[code] ?? '12:00')
 
 const joinValues = (values: string[]): string => values.join('\n')
 const splitValues = (value: string): string[] => value
@@ -45,7 +54,12 @@ const mealSlots = computed<MealSlotDefinition[]>(() => {
     const code = normalizeMealSlotCode(label) || `repas-${index + 1}`
     if (seen.has(code)) return []
     seen.add(code)
-    return [{ code, label, position: index }]
+    return [{
+      code,
+      label,
+      position: index,
+      local_time: form.mealSlotTimes[code] || defaultTimeFor(code),
+    }]
   })
 })
 
@@ -53,6 +67,11 @@ watch(() => store.current, (preferences) => {
   if (!preferences) return
   const configuredSlots = preferences.meal_slots.length ? preferences.meal_slots : defaultMealSlots
   form.mealSlots = joinValues([...configuredSlots].sort((a, b) => a.position - b.position).map((slot) => slot.label))
+  form.mealSlotTimes = Object.fromEntries(configuredSlots.map((slot) => [
+    slot.code,
+    (slot.local_time || defaultTimeFor(slot.code)).slice(0, 5),
+  ]))
+  form.timezone = preferences.timezone || 'Europe/Paris'
 }, { immediate: true })
 
 const save = async (): Promise<void> => {
@@ -64,6 +83,7 @@ const save = async (): Promise<void> => {
       exclusions: store.current.exclusions,
       favorites: store.current.favorites,
       meal_slots: mealSlots.value,
+      timezone: form.timezone.trim(),
     })
     success.value = 'Repas enregistrés.'
   } finally {
@@ -91,6 +111,16 @@ onMounted(() => {
         <label>
           Repas
           <textarea v-model="form.mealSlots" rows="5" />
+        </label>
+        <div class="meal-preferences__times" aria-label="Heures locales des repas">
+          <label v-for="slot in mealSlots" :key="slot.code">
+            {{ slot.label }}
+            <input v-model="form.mealSlotTimes[slot.code]" type="time" required />
+          </label>
+        </div>
+        <label>
+          Fuseau horaire IANA du foyer
+          <input v-model="form.timezone" type="text" placeholder="Europe/Paris" required />
         </label>
       </section>
 
@@ -137,7 +167,8 @@ onMounted(() => {
 }
 
 .meal-preferences textarea,
-.meal-preferences__section textarea {
+.meal-preferences__section textarea,
+.meal-preferences input {
   width: 100%;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -146,6 +177,12 @@ onMounted(() => {
   background: var(--color-surface);
   color: var(--color-text-primary);
   font: inherit;
+}
+
+.meal-preferences__times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
 }
 
 .meal-preferences__muted,

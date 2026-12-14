@@ -8,6 +8,7 @@ import MemberSelector from '@/components/planning/MemberSelector.vue'
 import PlanningRecipePreviewModal from '@/components/planning/PlanningRecipePreviewModal.vue'
 import RecipePicker from '@/components/planning/RecipePicker.vue'
 import { memberMealRoutineService } from '@/services/memberMealRoutineService'
+import { mealPlannerService } from '@/services/mealPlannerService'
 import {
   mealSlotActions,
   type MealSlotAddMode,
@@ -17,9 +18,10 @@ import { membersForIds } from '@/components/planning/memberDisplay'
 import { useIngredientWishlistStore } from '@/stores/ingredientWishlistStore'
 import { useIngredientCatalogStore } from '@/stores/ingredientCatalogStore'
 import { useRecipeWishlistStore } from '@/stores/recipeWishlistStore'
+import { useTenantPreferencesStore } from '@/stores/tenantPreferencesStore'
 import type { HouseholdMember } from '@/types/householdMember'
 import type { MemberRoutineOccurrence } from '@/types/memberMealRoutine'
-import type { MealItem, MealItemPayload, MealPreparationOpenRequest, MealSlot, SlotPatchOperation } from '@/types/mealPlan'
+import type { MealItem, MealItemPayload, MealPreparationOpenRequest, MealSlot, PreparationPreview, SlotPatchOperation } from '@/types/mealPlan'
 import type { Ingredient, Recipe } from '@/types/recipe'
 import { ingredientPlanningPortion } from '@/utils/ingredientPortion'
 
@@ -29,6 +31,7 @@ type MoveSlotRow = { slot_code: string; label: string }
 const props = defineProps<{
   slot: MealSlot
   mealLabel?: string
+  mealLocalTime?: string
   showMealLabel?: boolean
   collapsed?: boolean
   expanded?: boolean
@@ -72,7 +75,13 @@ const slotMemberDraftIds = ref<string[]>([])
 const itemMemberDraftIds = ref<string[]>([])
 const addError = ref<string | null>(null)
 const previewRecipe = ref<{ uuid: string; name: string } | null>(null)
+const pendingRecipe = ref<Recipe | null>(null)
+const pendingRecipeFromWishlist = ref(false)
+const pendingServiceTime = ref('')
+const preparationPreview = ref<PreparationPreview | null>(null)
+const previewLoading = ref(false)
 const wishlist = useRecipeWishlistStore()
+const preferencesStore = useTenantPreferencesStore()
 const ingredientCatalog = useIngredientCatalogStore()
 const ingredientWishlist = useIngredientWishlistStore()
 const skippingRoutineUuid = ref<string | null>(null)
@@ -197,6 +206,11 @@ const resetItemForm = (): void => {
   selectedIngredient.value = null
   selectedIngredientUuid.value = ''
   addError.value = null
+  pendingRecipe.value = null
+  pendingRecipeFromWishlist.value = false
+  pendingServiceTime.value = ''
+  preparationPreview.value = null
+  previewLoading.value = false
 }
 
 const openEditorModal = (mode: MealSlotAddMode | null = null): void => {
@@ -343,12 +357,14 @@ const removeItem = (item: MealItem): void => {
 }
 
 const payloadFromItem = (item: MealItem): MealItemPayload => ({
+  uuid: item.uuid,
   item_type: item.item_type,
   headcount: item.headcount ?? null,
   member_ids: item.member_ids ?? [],
   recipe_uuid: item.recipe_uuid ?? null,
   recipe_snapshot: item.recipe_snapshot ?? null,
   preparation_progress: item.preparation_progress ?? null,
+  service_time: item.service_time ?? null,
   ingredient_uuid: item.ingredient_uuid ?? null,
   ingredient_name: item.ingredient_name ?? null,
   ingredient_quantity: item.ingredient_quantity ?? null,
@@ -488,9 +504,59 @@ const setSlotMembers = (memberIds: string[]): void => {
   updateSlotMembers(memberIds)
 }
 
-const addRecipe = (recipe: Recipe): boolean => {
+const formatPreviewDate = (value: string): string => new Intl.DateTimeFormat('fr-FR', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: preferencesStore.current?.timezone || 'Europe/Paris',
+}).format(new Date(value))
+
+const defaultServiceTime = (): string => props.mealLocalTime?.slice(0, 5) || ({
+  breakfast: '08:00',
+  lunch: '12:00',
+  snack: '16:00',
+  dinner: '20:00',
+}[props.slot.slot_code] ?? '12:00')
+
+const loadPreparationPreview = async (): Promise<void> => {
+  const recipe = pendingRecipe.value
+  const headcount = requiredItemHeadcount()
+  if (!recipe || headcount === null) return
+  previewLoading.value = true
+  addError.value = null
+  try {
+    preparationPreview.value = await mealPlannerService.previewPreparation({
+      recipe_uuid: recipe.uuid,
+      slot_date: props.slot.date,
+      slot_code: props.slot.slot_code,
+      service_time: pendingServiceTime.value || null,
+      headcount,
+    })
+  } catch (err) {
+    preparationPreview.value = null
+    addError.value = err instanceof Error ? err.message : 'Aperçu des préparations impossible.'
+  } finally {
+    previewLoading.value = false
+  }
+}
+
+const selectRecipeForPreview = (recipe: Recipe, fromWishlist = false): boolean => {
   const headcount = requiredItemHeadcount()
   if (headcount === null) return false
+  pendingRecipe.value = recipe
+  pendingRecipeFromWishlist.value = fromWishlist
+  pendingServiceTime.value = defaultServiceTime()
+  void loadPreparationPreview()
+  return true
+}
+
+const confirmRecipe = (): void => {
+  const recipe = pendingRecipe.value
+  const headcount = requiredItemHeadcount()
+  if (!recipe || headcount === null || !preparationPreview.value) return
+  const removeFromWishlist = pendingRecipeFromWishlist.value
   addItem({
     item_type: 'recipe',
     recipe_uuid: recipe.uuid,
@@ -503,17 +569,17 @@ const addRecipe = (recipe: Recipe): boolean => {
       ingredients: [],
       snapshot_taken_at: new Date().toISOString(),
       recipe_version: recipe.version,
+      preparation_constraints: [],
     },
     headcount,
     member_ids: memberIdsForNewItem(),
+    service_time: pendingServiceTime.value || null,
   })
-  return true
+  if (removeFromWishlist) wishlist.remove(recipe.uuid)
 }
 
 const addWishlistRecipe = (recipe: Recipe): void => {
-  if (addRecipe(recipe)) {
-    wishlist.remove(recipe.uuid)
-  }
+  selectRecipeForPreview(recipe, true)
 }
 
 const selectIngredient = (ingredient: Ingredient): void => {
@@ -890,8 +956,55 @@ const addNote = (): void => {
               <strong>{{ modalSubviewTitle }}</strong>
             </header>
 
-            <div v-if="activeAddMode === 'recipe'" class="meal-slot-modal__content meal-slot-modal__content--recipe">
-              <RecipePicker button-label="Ajouter" @select="addRecipe" />
+            <section v-if="pendingRecipe" class="meal-slot-modal__preparation-preview" aria-live="polite">
+              <header>
+                <div>
+                  <span>Aperçu des préparations</span>
+                  <strong>{{ pendingRecipe.name }}</strong>
+                </div>
+                <button type="button" @click="resetItemForm">Changer de recette</button>
+              </header>
+
+              <label class="meal-slot-modal__field">
+                <span>Heure de service exceptionnelle</span>
+                <input
+                  v-model="pendingServiceTime"
+                  type="time"
+                  required
+                  @input="preparationPreview = null"
+                  @change="loadPreparationPreview"
+                />
+              </label>
+              <button type="button" :disabled="previewLoading" @click="loadPreparationPreview">
+                {{ previewLoading ? 'Calcul…' : 'Recalculer' }}
+              </button>
+
+              <div v-if="preparationPreview?.warnings.length" class="meal-slot-modal__preview-warnings">
+                <p v-for="warning in preparationPreview.warnings" :key="`${warning.code}:${warning.source_constraint_key}`">
+                  {{ warning.message }}
+                </p>
+              </div>
+              <ol v-if="preparationPreview?.tasks.length" class="meal-slot-modal__preview-tasks">
+                <li v-for="task in preparationPreview.tasks" :key="task.uuid">
+                  <time :datetime="task.scheduled_at">{{ formatPreviewDate(task.scheduled_at) }}</time>
+                  <span>{{ task.label }}</span>
+                </li>
+              </ol>
+              <p v-else-if="preparationPreview && !preparationPreview.warnings.length" class="meal-slot-modal__state">
+                Cette recette ne déclare aucune préparation anticipée.
+              </p>
+              <button
+                type="button"
+                class="meal-slot-modal__submit"
+                :disabled="previewLoading || !preparationPreview"
+                @click="confirmRecipe"
+              >
+                {{ preparationPreview?.warnings.length ? 'Confirmer malgré les avertissements' : 'Ajouter au repas' }}
+              </button>
+            </section>
+
+            <div v-else-if="activeAddMode === 'recipe'" class="meal-slot-modal__content meal-slot-modal__content--recipe">
+              <RecipePicker button-label="Ajouter" @select="selectRecipeForPreview" />
             </div>
 
             <div v-else-if="activeAddMode === 'wishlist'" class="meal-slot-modal__content meal-slot-modal__content--recipe">
@@ -1840,6 +1953,77 @@ const addNote = (): void => {
 
 .meal-slot-modal__content--recipe {
   min-height: 0;
+}
+
+.meal-slot-modal__preparation-preview {
+  min-height: 0;
+  max-height: calc(100vh - 220px);
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  overflow-y: auto;
+}
+
+.meal-slot-modal__preparation-preview > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.meal-slot-modal__preparation-preview > header div {
+  display: grid;
+  gap: 3px;
+}
+
+.meal-slot-modal__preparation-preview > header span {
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.meal-slot-modal__preparation-preview button {
+  min-height: 36px;
+  padding: 7px 10px;
+}
+
+.meal-slot-modal__preview-warnings {
+  display: grid;
+  gap: 8px;
+}
+
+.meal-slot-modal__preview-warnings p {
+  margin: 0;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, #c58a27 42%, var(--color-border));
+  border-radius: var(--radius-sm);
+  color: var(--color-text-primary);
+  background: color-mix(in srgb, #c58a27 10%, var(--color-surface));
+}
+
+.meal-slot-modal__preview-tasks {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.meal-slot-modal__preview-tasks li {
+  display: grid;
+  grid-template-columns: minmax(110px, auto) minmax(0, 1fr);
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}
+
+.meal-slot-modal__preview-tasks time {
+  color: var(--color-primary-dark);
+  font-size: 0.82rem;
+  font-weight: 750;
 }
 
 .meal-slot-modal__field {

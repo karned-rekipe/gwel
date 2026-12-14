@@ -44,6 +44,21 @@ export interface RecipeSnapshot {
   ingredients: RecipeSnapshotIngredient[]
   snapshot_taken_at: string
   recipe_version?: number | null
+  preparation_constraints?: RecipePreparationConstraintSnapshot[]
+}
+
+export interface RecipePreparationConstraintSnapshot {
+  key: string
+  label: string
+  kind: string
+  duration_type: 'active' | 'passive'
+  duration_minutes: number
+  depends_on: string[]
+  reminder_lead_minutes?: number | null
+  scales_with_servings: boolean
+  source_step_uuid?: string | null
+  source_step_rank: number
+  source: 'explicit' | 'legacy_duration'
 }
 
 export interface MealItem {
@@ -57,6 +72,8 @@ export interface MealItem {
   recipe_status?: string | null
   recipe_modified: boolean
   preparation_progress?: RecipePreparationProgress | null
+  service_time?: string | null
+  service_at?: string | null
   ingredient_uuid?: string | null
   ingredient_name?: string | null
   ingredient_quantity?: number | null
@@ -96,6 +113,8 @@ export interface MealPlanRead {
   date_start: string
   date_end: string
   slots: MealSlot[]
+  preparation_tasks?: PreparationTask[]
+  preparation_warnings?: PreparationPlanningWarning[]
   migration_metadata?: Record<string, string | number | boolean | null> | null
 }
 
@@ -144,6 +163,7 @@ export interface MealItemPayload {
   recipe_uuid?: string | null
   recipe_snapshot?: RecipeSnapshot | null
   preparation_progress?: RecipePreparationProgress | null
+  service_time?: string | null
   ingredient_uuid?: string | null
   ingredient_name?: string | null
   ingredient_quantity?: number | null
@@ -162,6 +182,50 @@ export interface SlotPatchOperation {
   item?: MealItemPayload | null
   new_positions?: Record<string, number> | null
   preparation_progress?: RecipePreparationProgress | null
+}
+
+export type PreparationTaskStatus = 'todo' | 'completed' | 'cancelled'
+
+export interface PreparationTask {
+  uuid: string
+  meal_plan_uuid: string
+  plan_version?: number | null
+  label: string
+  scheduled_at: string
+  calculated_scheduled_at: string
+  target_meal_at: string
+  source_meal_item_uuid?: string | null
+  recipe_uuid?: string | null
+  recipe_title?: string | null
+  recipe_version?: number | null
+  recipe_snapshot_taken_at?: string | null
+  target_slot_code?: string | null
+  source_step_uuid?: string | null
+  source_step_rank?: number | null
+  source_constraint_key?: string | null
+  source_constraint_kind?: string | null
+  kind: 'start' | 'reminder'
+  provenance: 'automatic' | 'manual'
+  status: PreparationTaskStatus
+  manual_override: boolean
+  completed_at?: string | null
+  cancelled_at?: string | null
+}
+
+export interface PreparationPlanningWarning {
+  code: string
+  message: string
+  meal_plan_uuid: string
+  source_meal_item_uuid?: string | null
+  source_constraint_key?: string | null
+  target_meal_at?: string | null
+  requires_confirmation: boolean
+}
+
+export interface PreparationPreview {
+  service_at: string
+  tasks: PreparationTask[]
+  warnings: PreparationPlanningWarning[]
 }
 
 export interface ShoppingProjectionLine {

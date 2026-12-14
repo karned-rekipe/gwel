@@ -191,6 +191,7 @@ export function useRecipeFormatter() {
     preparation_time: parseNumber(step.preparationTime),
     cooking_time: parseNumber(step.cookingTime),
     rest_time: parseNumber(step.restTime),
+    timing_constraints: step.timingConstraints,
     main_image: null,
     secondary_images: [],
     rank,

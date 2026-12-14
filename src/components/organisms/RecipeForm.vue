@@ -60,6 +60,7 @@ const createEmptyStep = (): RecipeFormStep => ({
   preparationTime: '',
   cookingTime: '',
   restTime: '',
+  timingConstraints: [],
 })
 
 const createEmptySource = (): RecipeFormSource => ({
@@ -797,6 +798,7 @@ const fillFromRecipe = (recipe: Recipe): void => {
       preparationTime: step.preparation_time ? String(step.preparation_time) : '',
       cookingTime: step.cooking_time ? String(step.cooking_time) : '',
       restTime: step.rest_time ? String(step.rest_time) : '',
+      timingConstraints: [...(step.timing_constraints ?? [])],
     }))
     : [createEmptyStep()]
   formData.sources = recipe.sources.length

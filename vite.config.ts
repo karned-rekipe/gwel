@@ -16,6 +16,46 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       proxy: {
+        '/api/recipe-mcp': {
+          target: env.VITE_RECIPE_MCP_PROXY_TARGET || 'http://127.0.0.1:8001',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api\/recipe-mcp/, ''),
+        },
+        '/api/meal-planner-mcp': {
+          target: env.VITE_MEAL_PLANNER_MCP_PROXY_TARGET || 'http://127.0.0.1:8011',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api\/meal-planner-mcp/, ''),
+        },
+        '/api/shopping-mcp': {
+          target: env.VITE_SHOPPING_MCP_PROXY_TARGET || 'http://127.0.0.1:8021',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api\/shopping-mcp/, ''),
+        },
+        '/api/recipe-agent-mcp': {
+          target: env.VITE_RECIPE_AGENT_MCP_PROXY_TARGET || 'http://127.0.0.1:8004',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api\/recipe-agent-mcp/, ''),
+        },
+        '/api/ingredient-enrichment-mcp': {
+          target: env.VITE_INGREDIENT_ENRICHMENT_MCP_PROXY_TARGET || 'http://127.0.0.1:8034',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api\/ingredient-enrichment-mcp/, ''),
+        },
+        '/api/meal-planner-agent-mcp': {
+          target: env.VITE_MEAL_PLANNER_AGENT_MCP_PROXY_TARGET || 'http://127.0.0.1:8014',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api\/meal-planner-agent-mcp/, ''),
+        },
+        '/api/shopping-agent-mcp': {
+          target: env.VITE_SHOPPING_AGENT_MCP_PROXY_TARGET || 'http://127.0.0.1:8024',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api\/shopping-agent-mcp/, ''),
+        },
+        '/api/mcp-gateway': {
+          target: env.VITE_MCP_GATEWAY_PROXY_TARGET || 'http://127.0.0.1:8051',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api\/mcp-gateway/, ''),
+        },
         '/api/tenant-access': {
           target: env.VITE_TENANT_ACCESS_PROXY_TARGET || 'http://127.0.0.1:8060',
           changeOrigin: true,

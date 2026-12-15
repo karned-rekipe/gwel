@@ -44,6 +44,14 @@
     {"path": "/:pathMatch(.*)*", "access": "authenticated-ui"}
   ],
   "proxies": [
+    {"path": "/api/recipe-mcp", "access": "oauth-resource", "target": "recipe"},
+    {"path": "/api/meal-planner-mcp", "access": "oauth-resource", "target": "meal-planner"},
+    {"path": "/api/shopping-mcp", "access": "oauth-resource", "target": "shopping"},
+    {"path": "/api/recipe-agent-mcp", "access": "oauth-resource", "target": "agent-recipe-creator"},
+    {"path": "/api/ingredient-enrichment-mcp", "access": "oauth-resource", "target": "ingredient-enrichment-agent"},
+    {"path": "/api/meal-planner-agent-mcp", "access": "oauth-resource", "target": "meal-planner-agent"},
+    {"path": "/api/shopping-agent-mcp", "access": "oauth-resource", "target": "shopping-agent"},
+    {"path": "/api/mcp-gateway", "access": "oauth-resource", "target": "mcp-gateway"},
     {"path": "/api/tenant-access", "access": "bearer", "target": "tenant-access"},
     {"path": "/api/recipe-agent", "access": "bearer", "target": "agent-recipe-creator"},
     {"path": "/api/ingredient-enrichment-agent", "access": "bearer", "target": "ingredient-enrichment-agent"},

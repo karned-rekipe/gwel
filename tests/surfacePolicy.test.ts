@@ -34,7 +34,12 @@ test('classifies every Gwel route and proxy with deny by default', async () => {
     extract(vite, /'(\/api\/[^']+)': \{/g),
   )
   assert.ok(policy.routes.every((surface) => surface.access !== 'anonymous'))
-  assert.ok(policy.proxies.every((surface) => surface.access === 'bearer'))
+  assert.ok(policy.proxies.every((surface) => ['bearer', 'oauth-resource'].includes(surface.access)))
+  assert.ok(
+    policy.proxies
+      .filter((surface) => surface.path.endsWith('-mcp') || surface.path === '/api/mcp-gateway')
+      .every((surface) => surface.access === 'oauth-resource'),
+  )
 })
 
 test('authenticates and resolves memberships before mounting the app', async () => {

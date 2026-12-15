@@ -19,6 +19,7 @@
     {"path": "/equipment/:id", "access": "authenticated-ui"},
     {"path": "/settings", "access": "authenticated-ui"},
     {"path": "/invitations", "access": "verified-identity-ui"},
+    {"path": "/tenants", "access": "verified-identity-ui"},
     {"path": "/settings/users", "access": "tenant-admin-ui"},
     {"path": "/settings/groups", "access": "authenticated-ui"},
     {"path": "/settings/rayons", "access": "authenticated-ui"},

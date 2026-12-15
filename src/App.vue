@@ -90,6 +90,7 @@ watch(
         </div>
 
         <div
+          v-if="tenantSession.activeTenantId"
           id="app-navigation"
           :class="['app-shell__links', { 'app-shell__links--open': isMenuOpen }]"
         >
@@ -151,7 +152,7 @@ watch(
           </RouterLink>
         </div>
 
-        <div class="app-shell__actions">
+        <div v-if="tenantSession.activeTenantId" class="app-shell__actions">
           <label v-if="tenantSession.tenants.length > 1" class="app-shell__tenant-selector">
             <span>Foyer</span>
             <select
@@ -200,12 +201,12 @@ watch(
 
     <RouterView />
     <PlanningSettingsModal
-      v-if="planningSettingsSection"
+      v-if="tenantSession.activeTenantId && planningSettingsSection"
       :section="planningSettingsSection"
       @close="setPlanningSettingsSection(null)"
       @navigate="setPlanningSettingsSection"
     />
-    <ChatAssistant />
+    <ChatAssistant v-if="tenantSession.activeTenantId" />
   </div>
 </template>
 

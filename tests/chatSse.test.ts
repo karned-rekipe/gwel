@@ -118,7 +118,7 @@ test('keeps mutation confirmation inside the assistant question', async () => {
   assert.doesNotMatch(component, /crypto\.randomUUID/)
   assert.doesNotMatch(component, /chat-layer__backdrop/)
   assert.doesNotMatch(component, /aria-modal="true"/)
-  assert.match(app, /<ChatAssistant \/>/)
+  assert.match(app, /<ChatAssistant v-if="tenantSession\.activeTenantId" \/>/)
   assert.match(vite, /'\/api\/chat'/)
   assert.match(service, /chatStreamIdleTimeoutMs = 45_000/)
 })

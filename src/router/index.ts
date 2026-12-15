@@ -101,6 +101,14 @@ const router = createRouter({
       },
     },
     {
+      path: '/tenants',
+      name: 'tenant-selection',
+      component: () => import('../views/TenantSelectionView.vue'),
+      meta: {
+        title: 'Choisir un espace',
+      },
+    },
+    {
       path: '/settings/users',
       name: 'settings-users',
       component: () => import('../views/TenantUsersView.vue'),
@@ -253,8 +261,21 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
-  if (!to.meta.requiresTenantAdmin) return true
-  return useTenantSessionStore().isAdmin ? true : { name: 'settings-home' }
+  const tenantSession = useTenantSessionStore()
+  if (
+    tenantSession.tenants.length > 1
+    && !tenantSession.activeTenantId
+    && to.name !== 'tenant-selection'
+  ) {
+    return { name: 'tenant-selection', query: { redirect: to.fullPath } }
+  }
+  if (!tenantSession.tenants.length && to.name !== 'invitations') {
+    return { name: 'invitations' }
+  }
+  if (to.meta.requiresTenantAdmin && !tenantSession.isAdmin) {
+    return { name: 'settings-home' }
+  }
+  return true
 })
 
 router.afterEach((to) => {

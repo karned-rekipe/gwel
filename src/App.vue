@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import { useQueryClient } from '@tanstack/vue-query'
 import PlanningSettingsModal, {
   type PlanningSettingsSection,
 } from '@/components/planning/PlanningSettingsModal.vue'
 import ChatAssistant from '@/components/organisms/ChatAssistant.vue'
+import { useTenantSessionStore } from '@/stores/tenantSessionStore'
 
 const route = useRoute()
 const router = useRouter()
+const queryClient = useQueryClient()
+const tenantSession = useTenantSessionStore()
 const isMenuOpen = ref(false)
 const planningSettingsSections: PlanningSettingsSection[] = ['hub', 'people', 'vacations', 'attendance', 'meals']
 
@@ -39,6 +43,14 @@ const closeMenu = (): void => {
 
 const toggleMenu = (): void => {
   isMenuOpen.value = !isMenuOpen.value
+}
+
+const switchTenant = (event: Event): void => {
+  const tenantId = (event.target as HTMLSelectElement).value
+  if (!tenantId || tenantId === tenantSession.activeTenantId) return
+  tenantSession.switchTenant(tenantId)
+  queryClient.clear()
+  window.location.assign('/')
 }
 
 watch(
@@ -140,6 +152,22 @@ watch(
         </div>
 
         <div class="app-shell__actions">
+          <label v-if="tenantSession.tenants.length > 1" class="app-shell__tenant-selector">
+            <span>Foyer</span>
+            <select
+              :value="tenantSession.activeTenantId"
+              aria-label="Changer de foyer"
+              @change="switchTenant"
+            >
+              <option
+                v-for="tenant in tenantSession.tenants"
+                :key="tenant.tenant_id"
+                :value="tenant.tenant_id"
+              >
+                {{ tenant.name }}
+              </option>
+            </select>
+          </label>
           <button
             v-if="isPlanningRoute"
             type="button"
@@ -263,6 +291,31 @@ watch(
   align-items: center;
   justify-self: end;
   gap: 8px;
+}
+
+.app-shell__tenant-selector {
+  display: grid;
+  gap: 2px;
+  color: var(--color-text-tertiary);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.app-shell__tenant-selector select {
+  max-width: 180px;
+  min-height: 34px;
+  padding: 5px 28px 5px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 .app-shell__link {

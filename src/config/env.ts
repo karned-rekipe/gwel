@@ -14,11 +14,14 @@ const readBoolean = (value: string | undefined, fallback: boolean): boolean => {
 const runtimeConfig = loadRuntimeConfig()
 
 export const appConfig = {
-  tenantUri: readString(
-    runtimeConfig.tenantUri,
-    readString(import.meta.env.VITE_TENANT_URI, 'foyer-demo'),
+  tenantId: readString(
+    runtimeConfig.tenantId,
+    readString(
+      import.meta.env.VITE_TENANT_ID,
+      'fc880718-cfc4-57e4-b7c5-2ceaad4199af',
+    ),
   ),
-  authDisabled: readBoolean(import.meta.env.VITE_AUTH_DISABLED, true),
+  authDisabled: readBoolean(import.meta.env.VITE_AUTH_DISABLED, false),
   chatLocalUserId: readString(import.meta.env.VITE_CHAT_LOCAL_USER_ID, 'gwel-local-user'),
   keycloak: {
     baseUrl: readString(
@@ -61,6 +64,10 @@ export const appConfig = {
     chatAgentApiBaseUrl: readString(
       import.meta.env.VITE_CHAT_AGENT_API_BASE_URL,
       '/api/chat',
+    ),
+    tenantAccessApiBaseUrl: readString(
+      import.meta.env.VITE_TENANT_ACCESS_API_BASE_URL,
+      '/api/tenant-access',
     ),
   },
 }

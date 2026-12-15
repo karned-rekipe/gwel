@@ -1,5 +1,5 @@
 export interface RuntimeConfig {
-  tenantUri?: string
+  tenantId?: string
   keycloak?: {
     baseUrl?: string
     realm?: string
@@ -23,7 +23,7 @@ export const parseRuntimeConfig = (value: unknown): RuntimeConfig => {
     return {}
   }
 
-  const tenantUri = readOptionalString(value.tenantUri)
+  const tenantId = readOptionalString(value.tenantId)
   const rawKeycloak = isRecord(value.keycloak) ? value.keycloak : undefined
   const baseUrl = readOptionalString(rawKeycloak?.baseUrl)
   const realm = readOptionalString(rawKeycloak?.realm)
@@ -37,7 +37,7 @@ export const parseRuntimeConfig = (value: unknown): RuntimeConfig => {
     : undefined
 
   return {
-    ...(tenantUri ? { tenantUri } : {}),
+    ...(tenantId ? { tenantId } : {}),
     ...(keycloak && Object.keys(keycloak).length > 0 ? { keycloak } : {}),
   }
 }

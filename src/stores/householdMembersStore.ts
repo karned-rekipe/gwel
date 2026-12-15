@@ -59,6 +59,23 @@ export const useHouseholdMembersStore = defineStore('householdMembers', () => {
     return response.payload
   }
 
+  async function linkMembership(
+    uuid: string,
+    membershipId: string | null,
+    grant: string | null,
+  ): Promise<HouseholdMember> {
+    const etag = etags[uuid] || `W/"${members.value.find((member) => member.uuid === uuid)?.version ?? 1}"`
+    const response = await householdMemberService.linkMembership(
+      uuid,
+      etag,
+      membershipId,
+      grant,
+    )
+    upsertMember(response.payload)
+    etags[uuid] = response.etag
+    return response.payload
+  }
+
   async function removeMember(uuid: string): Promise<void> {
     const etag = etags[uuid] || `W/"${members.value.find((member) => member.uuid === uuid)?.version ?? 1}"`
     await householdMemberService.remove(uuid, etag)
@@ -75,6 +92,7 @@ export const useHouseholdMembersStore = defineStore('householdMembers', () => {
     createMember,
     updateMember,
     updateAvatar,
+    linkMembership,
     removeMember,
   }
 })

@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useTenantSessionStore } from '@/stores/tenantSessionStore'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -89,6 +90,23 @@ const router = createRouter({
       component: () => import('../views/SettingsHomeView.vue'),
       meta: {
         title: 'Configuration',
+      },
+    },
+    {
+      path: '/invitations',
+      name: 'invitations',
+      component: () => import('../views/InvitationAcceptanceView.vue'),
+      meta: {
+        title: 'Invitations',
+      },
+    },
+    {
+      path: '/settings/users',
+      name: 'settings-users',
+      component: () => import('../views/TenantUsersView.vue'),
+      meta: {
+        title: 'Utilisateurs',
+        requiresTenantAdmin: true,
       },
     },
     {
@@ -232,6 +250,11 @@ const router = createRouter({
       redirect: { name: 'planning-today' },
     },
   ],
+})
+
+router.beforeEach(async (to) => {
+  if (!to.meta.requiresTenantAdmin) return true
+  return useTenantSessionStore().isAdmin ? true : { name: 'settings-home' }
 })
 
 router.afterEach((to) => {

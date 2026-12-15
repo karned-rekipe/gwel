@@ -6,7 +6,7 @@ import { parseRuntimeConfig } from '../src/config/runtimeConfig.ts'
 test('reads the public runtime configuration used by the deployment', () => {
   assert.deepEqual(
     parseRuntimeConfig({
-      tenantUri: 'rekipe',
+      tenantId: 'fc880718-cfc4-57e4-b7c5-2ceaad4199af',
       keycloak: {
         baseUrl: 'https://iam.karned.bzh',
         realm: 'rekipe',
@@ -14,7 +14,7 @@ test('reads the public runtime configuration used by the deployment', () => {
       },
     }),
     {
-      tenantUri: 'rekipe',
+      tenantId: 'fc880718-cfc4-57e4-b7c5-2ceaad4199af',
       keycloak: {
         baseUrl: 'https://iam.karned.bzh',
         realm: 'rekipe',
@@ -28,7 +28,7 @@ test('ignores malformed and blank runtime configuration values', () => {
   assert.deepEqual(parseRuntimeConfig(null), {})
   assert.deepEqual(
     parseRuntimeConfig({
-      tenantUri: '   ',
+      tenantId: '   ',
       keycloak: {
         baseUrl: 42,
         realm: '  ',

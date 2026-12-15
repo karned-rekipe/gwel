@@ -4,11 +4,13 @@ import type { HouseholdMember } from '@/types/householdMember'
 
 const props = defineProps<{
   member: HouseholdMember
+  accountLabel?: string
 }>()
 
 const emit = defineEmits<{
   edit: [member: HouseholdMember]
   routines: [member: HouseholdMember]
+  account: [member: HouseholdMember]
 }>()
 
 const initials = computed(() =>
@@ -36,8 +38,18 @@ const ageLabel = computed(() => {
     <div class="household-member-card__body">
       <strong>{{ member.name }}</strong>
       <span v-if="ageLabel">{{ ageLabel }}</span>
+      <span v-if="accountLabel !== undefined" class="household-member-card__account">{{ accountLabel }}</span>
     </div>
     <div class="household-member-card__actions">
+      <button
+        v-if="accountLabel !== undefined"
+        type="button"
+        class="household-member-card__account-action"
+        :aria-label="`Gérer le compte de ${member.name}`"
+        @click="emit('account', member)"
+      >
+        Compte
+      </button>
       <button
         type="button"
         class="household-member-card__routines"
@@ -124,7 +136,8 @@ const ageLabel = computed(() => {
 }
 
 .household-member-card__edit,
-.household-member-card__routines {
+.household-member-card__routines,
+.household-member-card__account-action {
   min-height: 36px;
   display: inline-flex;
   gap: 6px;
@@ -151,8 +164,18 @@ const ageLabel = computed(() => {
   color: var(--color-primary);
 }
 
+.household-member-card__account-action {
+  padding: 0 10px;
+}
+
+.household-member-card__account {
+  color: var(--color-primary) !important;
+  font-weight: 700;
+}
+
 .household-member-card__edit:hover,
-.household-member-card__routines:hover {
+.household-member-card__routines:hover,
+.household-member-card__account-action:hover {
   border-color: var(--color-border-hover);
   background: var(--color-surface-muted);
   color: var(--color-text-primary);

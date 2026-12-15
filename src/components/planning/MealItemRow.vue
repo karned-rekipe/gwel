@@ -245,7 +245,7 @@ watch(ingredientUuid, async (uuid) => {
     @keydown.space="openRecipe"
   >
     <div v-if="showThumbnail" class="meal-item__thumbnail" aria-hidden="true">
-      <img v-if="thumbnailUri" :src="thumbnailUri" :alt="title" />
+      <img v-if="thumbnailUri" v-auth-src="thumbnailUri" :alt="title" />
       <span v-else>{{ thumbnailFallback }}</span>
       <span
         v-if="isRecipeItem && recipeOriginFlag"

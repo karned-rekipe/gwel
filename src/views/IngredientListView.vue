@@ -654,7 +654,7 @@ onMounted(async () => {
           <div class="ingredient-page__info-visual">
             <img
               v-if="ingredientImageUrl(selectedIngredient)"
-              :src="ingredientImageUrl(selectedIngredient) ?? ''"
+              v-auth-src="ingredientImageUrl(selectedIngredient)"
               :alt="selectedIngredient.name"
             />
             <span v-else aria-hidden="true">{{ selectedIngredient.name.charAt(0).toLocaleUpperCase('fr-FR') }}</span>

@@ -42,6 +42,20 @@ export const householdMemberService = {
     return { payload: unwrapApiResponse(response.data), etag: readEtag(response.headers) }
   },
 
+  async linkMembership(
+    uuid: string,
+    etag: string,
+    membershipId: string | null,
+    grant: string | null,
+  ): Promise<{ payload: HouseholdMember; etag: string }> {
+    const response = await api.put<ApiResponse<HouseholdMember>>(
+      `/household-members/${uuid}/membership-link`,
+      { membership_id: membershipId, grant },
+      { headers: { 'If-Match': etag } },
+    )
+    return { payload: unwrapApiResponse(response.data), etag: readEtag(response.headers) }
+  },
+
   async remove(uuid: string, etag: string): Promise<void> {
     await api.delete(`/household-members/${uuid}`, {
       headers: { 'If-Match': etag },

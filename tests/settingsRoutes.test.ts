@@ -4,11 +4,12 @@ import test from 'node:test'
 
 const source = (path: string) => readFile(new URL(path, import.meta.url), 'utf8')
 
-test('exposes one configuration home and five dedicated sections', async () => {
+test('exposes one configuration home and six dedicated sections', async () => {
   const router = await source('../src/router/index.ts')
 
   assert.match(router, /path: '\/settings',[\s\S]*?name: 'settings-home'/)
   assert.match(router, /path: '\/settings\/groups',[\s\S]*?props: \{ section: 'groups' \}/)
+  assert.match(router, /path: '\/settings\/users',[\s\S]*?requiresTenantAdmin: true/)
   assert.match(router, /path: '\/settings\/rayons',[\s\S]*?props: \{ section: 'rayons' \}/)
   assert.match(router, /path: '\/settings\/suppliers',[\s\S]*?props: \{ section: 'suppliers' \}/)
   assert.match(router, /path: '\/settings\/maintenance',[\s\S]*?props: \{ section: 'maintenance' \}/)

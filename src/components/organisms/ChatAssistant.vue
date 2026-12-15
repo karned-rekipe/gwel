@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/vue-query'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import AppButton from '@/components/atoms/AppButton.vue'
 import { appConfig } from '@/config/env'
+import { getActiveTenantId } from '@/services/tenantContext'
 import { recipeKeys } from '@/composables/useRecipeQueries'
 import { chatService } from '@/services/chatService'
 import { useMealPlanStore } from '@/stores/mealPlanStore'
@@ -23,7 +24,7 @@ import { createClientUuid } from '@/utils/clientUuid'
 
 type UiState = 'idle' | 'initializing' | 'streaming' | 'confirming' | 'cancelling' | 'error'
 
-const storageKey = `rekipe.chat.session.${appConfig.tenantUri}`
+const storageKey = `rekipe.chat.session.${getActiveTenantId() ?? appConfig.tenantId}`
 const mealPlanStore = useMealPlanStore()
 const recipeCatalog = useRecipeCatalogStore()
 const queryClient = useQueryClient()

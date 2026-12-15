@@ -9,7 +9,7 @@ const STORAGE_KEY = 'rekipe.active_tenant_id'
 
 export const useTenantSessionStore = defineStore('tenantSession', () => {
   const tenants = ref<TenantSummary[]>([])
-  const activeTenantId = ref(appConfig.tenantId)
+  const activeTenantId = ref<string | null>(appConfig.tenantId)
   const loading = ref(false)
   const error = ref<string | null>(null)
 
@@ -23,11 +23,13 @@ export const useTenantSessionStore = defineStore('tenantSession', () => {
     error.value = null
     try {
       const available = await tenantAccessService.listTenants()
-      if (!available.length && window.location.pathname.startsWith('/invitations')) {
+      if (!available.length) {
         tenants.value = []
+        activeTenantId.value = null
+        setActiveTenantId(null)
+        window.localStorage.removeItem(STORAGE_KEY)
         return
       }
-      if (!available.length) throw new Error('Aucun foyer actif n’est associé à ce compte.')
       tenants.value = available
       const stored = window.localStorage.getItem(STORAGE_KEY)
       const selected = available.find((tenant) => tenant.tenant_id === stored) ?? available[0]!

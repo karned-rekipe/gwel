@@ -51,6 +51,7 @@ const availableMemberships = computed(() => {
 
 const loadMemberships = async (): Promise<void> => {
   if (!tenantSession.isAdmin) return
+  if (!tenantSession.activeTenantId) return
   const result = await tenantAccessService.listMemberships(tenantSession.activeTenantId)
   memberships.value = result.items
   membershipEtag.value = result.etag
@@ -126,7 +127,8 @@ const accountErrorMessage = (reason: unknown): string => {
 
 const saveAccountLink = async (): Promise<void> => {
   const person = accountMember.value
-  if (!person) return
+  const tenantId = tenantSession.activeTenantId
+  if (!person || !tenantId) return
   if (!accountSelection.value && person.membership_id) {
     if (!window.confirm(`Délier le compte de ${person.name} ? Les plannings resteront inchangés.`)) return
   }
@@ -136,7 +138,7 @@ const saveAccountLink = async (): Promise<void> => {
     let grant: string | null = null
     if (accountSelection.value) {
       const linkGrant = await tenantAccessService.createHouseholdLinkGrant(
-        tenantSession.activeTenantId,
+        tenantId,
         accountSelection.value,
       )
       grant = linkGrant.grant
@@ -152,13 +154,14 @@ const saveAccountLink = async (): Promise<void> => {
 
 const inviteAndLink = async (): Promise<void> => {
   const person = accountMember.value
+  const tenantId = tenantSession.activeTenantId
   const email = accountEmail.value.trim().toLowerCase()
-  if (!person || !email) return
+  if (!person || !tenantId || !email) return
   accountSaving.value = true
   accountError.value = null
   try {
     await tenantAccessService.invite(
-      tenantSession.activeTenantId,
+      tenantId,
       membershipEtag.value,
       { email, role: accountRole.value },
     )
@@ -168,7 +171,7 @@ const inviteAndLink = async (): Promise<void> => {
     )
     if (!invited) throw new Error('L’invitation a été créée mais son membership est introuvable.')
     const linkGrant = await tenantAccessService.createHouseholdLinkGrant(
-      tenantSession.activeTenantId,
+      tenantId,
       invited.membership_id,
     )
     await membersStore.linkMembership(person.uuid, invited.membership_id, linkGrant.grant)

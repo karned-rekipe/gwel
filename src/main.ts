@@ -42,9 +42,13 @@ const bootstrap = async (): Promise<void> => {
   const app = createApp(App)
   const pinia = createPinia()
   app.use(pinia)
-  await useTenantSessionStore(pinia).initialize()
+  const tenantSession = useTenantSessionStore(pinia)
+  await tenantSession.initialize()
   app.use(VueQueryPlugin, vueQueryOptions)
   app.use(router)
+  if (!tenantSession.tenants.length && router.currentRoute.value.name !== 'invitations') {
+    await router.replace({ name: 'invitations' })
+  }
   app.directive('auth-src', authenticatedImage)
   app.mount('#app')
 

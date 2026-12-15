@@ -15,8 +15,10 @@ test('keeps authentication enabled by default and local bypass explicit', async 
 })
 
 test('covers tenant administration, invitation acceptance and household links', async () => {
-  const [router, users, people, invitations, tenantApi, householdApi] = await Promise.all([
+  const [main, router, session, users, people, invitations, tenantApi, householdApi] = await Promise.all([
+    source('../src/main.ts'),
     source('../src/router/index.ts'),
+    source('../src/stores/tenantSessionStore.ts'),
     source('../src/views/TenantUsersView.vue'),
     source('../src/views/planning/PlanningPeopleView.vue'),
     source('../src/views/InvitationAcceptanceView.vue'),
@@ -25,6 +27,10 @@ test('covers tenant administration, invitation acceptance and household links', 
   ])
 
   assert.match(router, /path: '\/invitations'/)
+  assert.match(session, /if \(!available\.length\)/)
+  assert.match(session, /setActiveTenantId\(null\)/)
+  assert.doesNotMatch(session, /Aucun foyer actif/)
+  assert.match(main, /router\.replace\(\{ name: 'invitations' \}\)/)
   assert.match(users, /status: 'removed'/)
   assert.match(users, /createHouseholdLinkGrant/)
   assert.match(users, /Créer une personne/)

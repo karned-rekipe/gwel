@@ -26,7 +26,7 @@ const inviteEmail = ref('')
 const inviteRole = ref<TenantRole>('member')
 const membershipAwaitingPerson = ref<TenantMembership | null>(null)
 
-const tenantId = computed(() => tenantSession.activeTenantId)
+const tenantId = computed(() => tenantSession.activeTenantId ?? '')
 const roles: Array<{ value: TenantRole; label: string }> = [
   { value: 'admin', label: 'Administrateur' },
   { value: 'member', label: 'Membre' },

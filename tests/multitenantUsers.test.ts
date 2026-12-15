@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+
+const source = (path: string) => readFile(new URL(path, import.meta.url), 'utf8')
+
+test('keeps authentication enabled by default and local bypass explicit', async () => {
+  const [environment, example] = await Promise.all([
+    source('../src/config/env.ts'),
+    source('../.env.example'),
+  ])
+
+  assert.match(environment, /authDisabled: readBoolean\(import\.meta\.env\.VITE_AUTH_DISABLED, false\)/)
+  assert.match(example, /VITE_AUTH_DISABLED=true/)
+})
+
+test('covers tenant administration, invitation acceptance and household links', async () => {
+  const [router, users, people, invitations, tenantApi, householdApi] = await Promise.all([
+    source('../src/router/index.ts'),
+    source('../src/views/TenantUsersView.vue'),
+    source('../src/views/planning/PlanningPeopleView.vue'),
+    source('../src/views/InvitationAcceptanceView.vue'),
+    source('../src/services/tenantAccessService.ts'),
+    source('../src/services/householdMemberService.ts'),
+  ])
+
+  assert.match(router, /path: '\/invitations'/)
+  assert.match(users, /status: 'removed'/)
+  assert.match(users, /createHouseholdLinkGrant/)
+  assert.match(users, /Créer une personne/)
+  assert.match(people, /Inviter puis lier/)
+  assert.match(people, /Compte retiré · liaison historique/)
+  assert.match(invitations, /refreshAuthentication/)
+  assert.match(tenantApi, /\/v1\/invitations\/pending/)
+  assert.match(tenantApi, /household-link-grant/)
+  assert.match(householdApi, /\/membership-link/)
+})
+
+test('loads tenant-private media through the authenticated image directive', async () => {
+  const [main, directive, card, planning] = await Promise.all([
+    source('../src/main.ts'),
+    source('../src/directives/authenticatedImage.ts'),
+    source('../src/components/resources/CatalogCard.vue'),
+    source('../src/components/planning/MealSlotCell.vue'),
+  ])
+
+  assert.match(main, /app\.directive\('auth-src', authenticatedImage\)/)
+  assert.match(directive, /buildAuthorizedHeaders/)
+  assert.match(directive, /URL\.revokeObjectURL/)
+  assert.match(card, /v-auth-src="cardImageUrl"/)
+  assert.doesNotMatch(planning, /:src="recipe\.main_image"/)
+})

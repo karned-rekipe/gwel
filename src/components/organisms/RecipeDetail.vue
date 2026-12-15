@@ -283,7 +283,7 @@ const handleWishlistToggle = (): void => {
       </div>
 
       <figure class="recipe-detail__media">
-        <img v-if="recipe.main_image" :src="recipe.main_image" :alt="recipe.name" class="recipe-detail__image" />
+        <img v-if="recipe.main_image" v-auth-src="recipe.main_image" :alt="recipe.name" class="recipe-detail__image" />
         <div v-else class="recipe-detail__image recipe-detail__image--placeholder" aria-hidden="true">
           {{ recipeInitial }}
         </div>

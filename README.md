@@ -131,12 +131,14 @@ npm install
 Créer un fichier `.env` à la racine du projet (un `.env.example` est fourni) :
 
 ```env
-VITE_API_BASE_URL=http://localhost:8000
-VITE_TENANT_URI=default
+VITE_RECIPE_API_BASE_URL=/api/recipe
+VITE_TENANT_ACCESS_API_BASE_URL=/api/tenant-access
+VITE_AUTH_DISABLED=false
 ```
 
-- `VITE_API_BASE_URL` : URL de base de votre API backend
-- `VITE_TENANT_URI` : Identifiant du tenant (multi-tenancy)
+- les URLs `VITE_*_API_BASE_URL` configurent chaque domaine ;
+- le tenant actif vient de Tenant Access et du claim `rekipe_tenants` ;
+- `VITE_AUTH_DISABLED=true` est réservé au bypass local explicite.
 
 4. **Lancer le serveur de développement**
 ```bash

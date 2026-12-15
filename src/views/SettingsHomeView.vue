@@ -1,7 +1,17 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
+import { useTenantSessionStore } from '@/stores/tenantSessionStore'
 
-const cards = [
+const tenantSession = useTenantSessionStore()
+
+const cards = computed(() => [
+  ...(tenantSession.isAdmin ? [{
+    to: { name: 'settings-users' },
+    icon: 'U',
+    title: 'Utilisateurs',
+    description: 'Gérer les membres, les rôles et les invitations de ce foyer.',
+  }] : []),
   {
     to: { name: 'settings-groups' },
     icon: 'G',
@@ -32,7 +42,7 @@ const cards = [
     title: 'Tags',
     description: 'Administrer les filtres éditoriaux associés aux recettes.',
   },
-] as const
+])
 </script>
 
 <template>

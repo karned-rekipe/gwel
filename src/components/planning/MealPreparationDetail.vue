@@ -366,7 +366,7 @@ onBeforeUnmount(() => {
         <p v-if="recipe.description">{{ recipe.description }}</p>
       </div>
       <figure class="meal-preparation__media">
-        <img v-if="recipe.main_image" :src="recipe.main_image" :alt="recipe.name" />
+        <img v-if="recipe.main_image" v-auth-src="recipe.main_image" :alt="recipe.name" />
         <span v-else aria-hidden="true">{{ recipe.name.trim().charAt(0).toLocaleUpperCase('fr-FR') }}</span>
       </figure>
     </section>

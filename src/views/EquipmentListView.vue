@@ -394,7 +394,7 @@ onMounted(async () => {
           <div class="equipment-page__info-visual" aria-hidden="true">
             <img
               v-if="selectedEquipment.main_image"
-              :src="selectedEquipment.main_image"
+              v-auth-src="selectedEquipment.main_image"
               :alt="selectedEquipment.name"
             />
             <span v-else>{{ equipmentInitial(selectedEquipment) }}</span>

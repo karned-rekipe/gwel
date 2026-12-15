@@ -1024,13 +1024,13 @@ const addNote = (): void => {
               <p v-else-if="!wishlist.recipes.length && !ingredientWishlist.ingredients.length" class="meal-slot-modal__state">Aucune recette ni aucun ingrédient dans la liste d’envies.</p>
               <div v-else class="meal-slot-modal__wishlist-grid">
                 <article v-for="recipe in wishlist.recipes" :key="recipe.uuid" class="meal-slot-modal__wishlist-card" @click="addWishlistRecipe(recipe)">
-                  <img v-if="recipe.main_image" :src="recipe.main_image" :alt="recipe.name" />
+                  <img v-if="recipe.main_image" v-auth-src="recipe.main_image" :alt="recipe.name" />
                   <span v-else aria-hidden="true">{{ recipe.name.charAt(0).toLocaleUpperCase('fr-FR') }}</span>
                   <strong>{{ recipe.name }}</strong>
                   <small>Recette</small>
                 </article>
                 <article v-for="ingredient in ingredientWishlist.ingredients" :key="ingredient.uuid" class="meal-slot-modal__wishlist-card" @click="addWishlistIngredient(ingredient)">
-                  <img v-if="ingredient.media_profile.main_image_uri" :src="ingredient.media_profile.main_image_uri" :alt="ingredient.name" />
+                  <img v-if="ingredient.media_profile.main_image_uri" v-auth-src="ingredient.media_profile.main_image_uri" :alt="ingredient.name" />
                   <span v-else aria-hidden="true">{{ ingredient.name.charAt(0).toLocaleUpperCase('fr-FR') }}</span>
                   <strong>{{ ingredient.name }}</strong>
                   <small>Ingrédient</small>

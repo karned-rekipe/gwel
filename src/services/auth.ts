@@ -194,6 +194,10 @@ const refreshAccessToken = async (): Promise<void> => {
   storeTokens(await requestTokens(parameters))
 }
 
+export const refreshAuthentication = async (): Promise<void> => {
+  await refreshAccessToken()
+}
+
 const ensureFreshToken = async (): Promise<void> => {
   if (!refreshPromise) {
     refreshPromise = refreshAccessToken().finally(() => {

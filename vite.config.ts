@@ -16,6 +16,11 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       proxy: {
+        '/api/tenant-access': {
+          target: env.VITE_TENANT_ACCESS_PROXY_TARGET || 'http://127.0.0.1:8060',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api\/tenant-access/, ''),
+        },
         '/api/recipe-agent': {
           target: env.VITE_RECIPE_AGENT_PROXY_TARGET || 'http://127.0.0.1:8303',
           changeOrigin: true,

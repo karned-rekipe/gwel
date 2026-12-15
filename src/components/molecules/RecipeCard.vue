@@ -75,7 +75,7 @@ watch(originalImageUrl, () => {
     <div class="recipe-card__image-wrapper">
       <img
         v-if="cardImageUrl"
-        :src="cardImageUrl"
+        v-auth-src="cardImageUrl"
         :alt="recipe.name"
         class="recipe-card__image"
         loading="lazy"

@@ -28,7 +28,7 @@ const initial = computed(() => props.name.trim().charAt(0).toLocaleUpperCase('fr
     @keydown.space.prevent="$emit('click')"
   >
     <div class="catalog-card__visual">
-      <img v-if="cardImageUrl" :src="cardImageUrl" :alt="name" loading="lazy" decoding="async" />
+      <img v-if="cardImageUrl" v-auth-src="cardImageUrl" :alt="name" loading="lazy" decoding="async" />
       <span v-else-if="kind === 'ingredient'" class="catalog-card__initial" aria-hidden="true">{{ initial }}</span>
       <svg v-else viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <path d="M18 8v20M12 8v14a6 6 0 0 0 12 0V8M18 28v28" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>

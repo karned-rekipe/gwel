@@ -1,6 +1,7 @@
 import axios, { type AxiosError, type AxiosInstance } from 'axios'
 import { appConfig } from '@/config/env'
 import { getAccessToken } from '@/services/auth'
+import { getActiveTenantId } from '@/services/tenantContext'
 import type { ApiResponse, PaginatedResponse } from '@/types/api'
 
 export class ApiClientError extends Error {
@@ -93,8 +94,10 @@ const formatApiErrorMessage = (payload: unknown): string | null => {
 const buildHeaders = (): Record<string, string> => {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    'X-Tenant-URI': appConfig.tenantUri,
   }
+
+  const tenantId = getActiveTenantId()
+  if (tenantId) headers['X-Rekipe-Tenant-Id'] = tenantId
 
   return headers
 }
@@ -124,7 +127,9 @@ export const createHttpClient = (baseURL: string, timeout = 10000): AxiosInstanc
   })
 
   client.interceptors.request.use(async (config) => {
-    config.headers.set('X-Tenant-URI', appConfig.tenantUri)
+    const tenantId = getActiveTenantId()
+    if (tenantId) config.headers.set('X-Rekipe-Tenant-Id', tenantId)
+    else config.headers.delete('X-Rekipe-Tenant-Id')
 
     if (!appConfig.authDisabled) {
       const token = await getAccessToken()

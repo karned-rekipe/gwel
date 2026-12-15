@@ -9,6 +9,7 @@ export interface HouseholdMember {
   birth_year: number | null
   avatar_data: string | null
   color: string
+  membership_id: string | null
 }
 
 export interface HouseholdMemberPayload {

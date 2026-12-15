@@ -102,7 +102,7 @@ const accessibleLabel = computed(() => sources.value.map((source) => source.labe
       :class="`planning-thumbnails__item--${source.kind}`"
       :title="source.label"
     >
-      <img :src="source.imageUrl" alt="" />
+      <img v-auth-src="source.imageUrl" alt="" />
     </span>
     <strong v-if="hiddenCount" class="planning-thumbnails__more">+{{ hiddenCount }}</strong>
   </span>

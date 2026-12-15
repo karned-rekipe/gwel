@@ -47,7 +47,7 @@ const startImageGeneration = (): void => {
   <article class="equipment-detail-panel">
     <section class="equipment-detail-panel__hero">
       <figure class="equipment-detail-panel__visual">
-        <img v-if="equipment.main_image" :src="equipment.main_image" :alt="equipment.name" />
+        <img v-if="equipment.main_image" v-auth-src="equipment.main_image" :alt="equipment.name" />
         <div v-else class="equipment-detail-panel__placeholder" aria-hidden="true">
           <span>⌁</span>
           Image à créer

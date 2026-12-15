@@ -184,7 +184,7 @@ const generate = (): void => {
   <article class="ingredient-detail-panel">
     <section class="ingredient-detail-panel__hero">
       <figure class="ingredient-detail-panel__visual">
-        <img v-if="mediaProfile.main_image_uri" :src="mediaProfile.main_image_uri" :alt="ingredient.name" />
+        <img v-if="mediaProfile.main_image_uri" v-auth-src="mediaProfile.main_image_uri" :alt="ingredient.name" />
         <div v-else class="ingredient-detail-panel__placeholder" aria-hidden="true">
           {{ ingredient.name.charAt(0).toLocaleUpperCase('fr-FR') }}
         </div>

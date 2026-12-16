@@ -57,3 +57,25 @@ test('loads tenant-private media through the authenticated image directive', asy
   assert.match(card, /v-auth-src="cardImageUrl"/)
   assert.doesNotMatch(planning, /:src="recipe\.main_image"/)
 })
+
+test('exposes an accessible account menu and performs a complete OIDC logout', async () => {
+  const [app, menu, auth, tenantStore] = await Promise.all([
+    source('../src/App.vue'),
+    source('../src/components/organisms/AccountMenu.vue'),
+    source('../src/services/auth.ts'),
+    source('../src/stores/tenantSessionStore.ts'),
+  ])
+
+  assert.match(app, /<AccountMenu/)
+  assert.match(app, /queryClient\.clear\(\)/)
+  assert.match(app, /tenantSession\.clearSession\(\)/)
+  assert.match(menu, /aria-haspopup="menu"/)
+  assert.match(menu, /event\.key === 'Escape'/)
+  assert.match(menu, /Se déconnecter/)
+  assert.match(auth, /ID_TOKEN_STORAGE_KEY/)
+  assert.match(auth, /buildEndSessionUrl/)
+  assert.match(auth, /observeRemoteLogout/)
+  assert.match(auth, /clearUserScopedStorage/)
+  assert.doesNotMatch(auth, /refresh_token.*searchParams\.set/)
+  assert.match(tenantStore, /function clearSession\(\)/)
+})

@@ -1,17 +1,20 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
 import PlanningSettingsModal, {
   type PlanningSettingsSection,
 } from '@/components/planning/PlanningSettingsModal.vue'
 import ChatAssistant from '@/components/organisms/ChatAssistant.vue'
+import AccountMenu from '@/components/organisms/AccountMenu.vue'
+import { getCurrentIdentity, logout, observeRemoteLogout } from '@/services/auth'
 import { useTenantSessionStore } from '@/stores/tenantSessionStore'
 
 const route = useRoute()
 const router = useRouter()
 const queryClient = useQueryClient()
 const tenantSession = useTenantSessionStore()
+const accountIdentity = getCurrentIdentity()
 const isMenuOpen = ref(false)
 const planningSettingsSections: PlanningSettingsSection[] = ['hub', 'people', 'vacations', 'attendance', 'meals']
 
@@ -52,6 +55,25 @@ const switchTenant = (event: Event): void => {
   queryClient.clear()
   window.location.assign('/')
 }
+
+const purgeUserState = (): void => {
+  queryClient.clear()
+  tenantSession.clearSession()
+}
+
+const handleLogout = (): void => {
+  purgeUserState()
+  void logout()
+}
+
+let stopLogoutObservation: (() => void) | null = null
+onMounted(() => {
+  stopLogoutObservation = observeRemoteLogout(() => {
+    purgeUserState()
+    window.location.replace('/')
+  })
+})
+onBeforeUnmount(() => stopLogoutObservation?.())
 
 watch(
   () => route.fullPath,
@@ -152,7 +174,10 @@ watch(
           </RouterLink>
         </div>
 
-        <div v-if="tenantSession.activeTenantId" class="app-shell__actions">
+        <div
+          v-if="tenantSession.activeTenantId || accountIdentity"
+          class="app-shell__actions"
+        >
           <label v-if="tenantSession.tenants.length > 1" class="app-shell__tenant-selector">
             <span>Foyer</span>
             <select
@@ -170,7 +195,7 @@ watch(
             </select>
           </label>
           <button
-            v-if="isPlanningRoute"
+            v-if="tenantSession.activeTenantId && isPlanningRoute"
             type="button"
             :class="['app-shell__icon-link', { 'app-shell__icon-link--active': isSettingsRoute }]"
             :aria-label="settingsLabel"
@@ -180,7 +205,7 @@ watch(
             <span aria-hidden="true">⚙</span>
           </button>
           <RouterLink
-            v-else
+            v-else-if="tenantSession.activeTenantId"
             :to="{ name: 'settings-home' }"
             :class="['app-shell__icon-link', { 'app-shell__icon-link--active': isSettingsRoute }]"
             :aria-label="settingsLabel"
@@ -188,6 +213,13 @@ watch(
           >
             <span aria-hidden="true">⚙</span>
           </RouterLink>
+          <AccountMenu
+            v-if="accountIdentity"
+            :identity="accountIdentity"
+            :tenant-name="tenantSession.activeTenant?.name ?? null"
+            :roles="tenantSession.activeTenant?.roles ?? []"
+            @logout="handleLogout"
+          />
         </div>
       </nav>
       <button

@@ -67,6 +67,14 @@ export const useTenantSessionStore = defineStore('tenantSession', () => {
     window.localStorage.setItem(STORAGE_KEY, tenantId)
   }
 
+  function clearSession(): void {
+    tenants.value = []
+    activeTenantId.value = null
+    error.value = null
+    setActiveTenantId(null)
+    window.localStorage.removeItem(STORAGE_KEY)
+  }
+
   return {
     tenants,
     activeTenantId,
@@ -76,5 +84,6 @@ export const useTenantSessionStore = defineStore('tenantSession', () => {
     error,
     initialize,
     switchTenant,
+    clearSession,
   }
 })

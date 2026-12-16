@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  clearOidcTransactions,
   pruneOidcTransactions,
   readOidcTransaction,
   removeOidcTransaction,
@@ -144,4 +145,15 @@ test('prunes invalid and expired transactions without deleting a valid one', () 
     validTransaction,
   )
   assert.equal(readOidcTransaction(storages, expiredTransaction.state, origin, now), null)
+})
+
+test('clears every outstanding transaction during logout', () => {
+  const storages = createStorages()
+  storeOidcTransaction(storages, transaction)
+  storeOidcTransaction(storages, { ...transaction, state: 'state-two' })
+
+  clearOidcTransactions(storages)
+
+  assert.equal(readOidcTransaction(storages, transaction.state, origin, now), null)
+  assert.equal(readOidcTransaction(storages, 'state-two', origin, now), null)
 })

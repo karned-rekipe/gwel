@@ -1,25 +1,32 @@
 import { appConfig } from '@/config/env'
 import {
+  clearOidcTransactions,
   pruneOidcTransactions,
   readOidcTransaction,
   removeOidcTransaction,
   storeOidcTransaction,
   type OidcTransaction,
 } from './oidcTransaction'
+import { accountIdentityFromToken, type AccountIdentity } from './accountIdentity'
+import { buildEndSessionUrl } from './oidcLogout'
 import { createPkceCodeChallenge } from './pkce'
+import { clearUserScopedStorage } from './userScopedStorage'
 
 const ACCESS_TOKEN_STORAGE_KEY = 'rekipe.access_token'
 const REFRESH_TOKEN_STORAGE_KEY = 'rekipe.refresh_token'
+const ID_TOKEN_STORAGE_KEY = 'rekipe.id_token'
 const EXPIRES_AT_STORAGE_KEY = 'rekipe.access_token_expires_at'
 const PKCE_VERIFIER_STORAGE_KEY = 'rekipe.pkce_verifier'
 const OIDC_STATE_STORAGE_KEY = 'rekipe.oidc_state'
 const REDIRECT_URI_STORAGE_KEY = 'rekipe.redirect_uri'
 const AUTH_CALLBACK_RETRY_PARAMETER = 'auth_callback_retry'
+const LOGOUT_EVENT_STORAGE_KEY = 'rekipe.logout_at'
 
 type TokenResponse = {
   access_token: string
   expires_in: number
   refresh_token?: string
+  id_token?: string
 }
 
 let refreshPromise: Promise<void> | null = null
@@ -134,8 +141,16 @@ const restartInvalidAuthorizationCallback = async (url: URL): Promise<never> => 
 const clearTokens = (): void => {
   window.sessionStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY)
   window.sessionStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY)
+  window.sessionStorage.removeItem(ID_TOKEN_STORAGE_KEY)
   window.sessionStorage.removeItem(EXPIRES_AT_STORAGE_KEY)
   window.localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY)
+}
+
+const clearAuthenticationState = (): void => {
+  clearTokens()
+  clearLegacyAuthorizationTransaction()
+  clearOidcTransactions(transactionStorages())
+  clearUserScopedStorage(window.localStorage)
 }
 
 const storeTokens = (tokens: TokenResponse): void => {
@@ -151,6 +166,9 @@ const storeTokens = (tokens: TokenResponse): void => {
 
   if (tokens.refresh_token) {
     window.sessionStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, tokens.refresh_token)
+  }
+  if (tokens.id_token) {
+    window.sessionStorage.setItem(ID_TOKEN_STORAGE_KEY, tokens.id_token)
   }
 }
 
@@ -309,4 +327,42 @@ export const getAccessToken = async (): Promise<string | null> => {
   }
 
   return window.sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)
+}
+
+export const getCurrentIdentity = (): AccountIdentity | null => (
+  accountIdentityFromToken(
+    window.sessionStorage.getItem(ID_TOKEN_STORAGE_KEY)
+      ?? window.sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY),
+  )
+)
+
+export const observeRemoteLogout = (onLogout: () => void): (() => void) => {
+  const listener = (event: StorageEvent): void => {
+    if (event.key !== LOGOUT_EVENT_STORAGE_KEY || !event.newValue) return
+    clearAuthenticationState()
+    onLogout()
+  }
+  window.addEventListener('storage', listener)
+  return () => window.removeEventListener('storage', listener)
+}
+
+export const logout = async (): Promise<never> => {
+  const idToken = window.sessionStorage.getItem(ID_TOKEN_STORAGE_KEY)
+  const postLogoutRedirectUri = new URL('/', window.location.origin).toString()
+  const endSessionUrl = buildEndSessionUrl({
+    baseUrl: appConfig.keycloak.baseUrl,
+    realm: appConfig.keycloak.realm,
+    clientId: appConfig.keycloak.clientId,
+    postLogoutRedirectUri,
+    idToken,
+  })
+
+  clearAuthenticationState()
+  try {
+    window.localStorage.setItem(LOGOUT_EVENT_STORAGE_KEY, String(Date.now()))
+  } catch {
+    // Local logout must still complete when cross-tab storage is unavailable.
+  }
+  window.location.replace(appConfig.authDisabled ? postLogoutRedirectUri : endSessionUrl)
+  return new Promise<never>(() => undefined)
 }

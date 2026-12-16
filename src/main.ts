@@ -46,9 +46,7 @@ const bootstrap = async (): Promise<void> => {
   await tenantSession.initialize()
   app.use(VueQueryPlugin, vueQueryOptions)
   app.use(router)
-  if (!tenantSession.tenants.length && router.currentRoute.value.name !== 'invitations') {
-    await router.replace({ name: 'invitations' })
-  }
+  await router.isReady()
   app.directive('auth-src', authenticatedImage)
   app.mount('#app')
 

@@ -4,12 +4,15 @@ import { appConfig } from '@/config/env'
 import { setActiveTenantId } from '@/services/tenantContext'
 import { tenantAccessService } from '@/services/tenantAccessService'
 import type { TenantSummary } from '@/types/tenantAccess'
+import { selectInitialTenantId } from './tenantSelection'
 
 const STORAGE_KEY = 'rekipe.active_tenant_id'
 
 export const useTenantSessionStore = defineStore('tenantSession', () => {
   const tenants = ref<TenantSummary[]>([])
-  const activeTenantId = ref<string | null>(appConfig.tenantId)
+  const activeTenantId = ref<string | null>(
+    appConfig.authDisabled ? appConfig.tenantId : null,
+  )
   const loading = ref(false)
   const error = ref<string | null>(null)
 
@@ -32,10 +35,14 @@ export const useTenantSessionStore = defineStore('tenantSession', () => {
       }
       tenants.value = available
       const stored = window.localStorage.getItem(STORAGE_KEY)
-      const selected = available.find((tenant) => tenant.tenant_id === stored) ?? available[0]!
-      activeTenantId.value = selected.tenant_id
-      setActiveTenantId(selected.tenant_id)
-      window.localStorage.setItem(STORAGE_KEY, selected.tenant_id)
+      const selectedTenantId = selectInitialTenantId(available, stored)
+      activeTenantId.value = selectedTenantId
+      setActiveTenantId(selectedTenantId)
+      if (selectedTenantId) {
+        window.localStorage.setItem(STORAGE_KEY, selectedTenantId)
+      } else {
+        window.localStorage.removeItem(STORAGE_KEY)
+      }
     } catch (reason) {
       if (!appConfig.authDisabled) throw reason
       tenants.value = [{

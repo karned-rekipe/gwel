@@ -43,14 +43,18 @@ test('classifies every Gwel route and proxy with deny by default', async () => {
 })
 
 test('authenticates and resolves memberships before mounting the app', async () => {
-  const [main, config, tenantStore] = await Promise.all([
+  const [main, config, tenantStore, router] = await Promise.all([
     source('../src/main.ts'),
     source('../src/config/env.ts'),
     source('../src/stores/tenantSessionStore.ts'),
+    source('../src/router/index.ts'),
   ])
 
   assert.match(config, /VITE_AUTH_DISABLED, false/)
   assert.match(main, /await initializeAuth\(\)[\s\S]*?initialize\(\)[\s\S]*?app\.mount/)
   assert.match(tenantStore, /await tenantAccessService\.listTenants\(\)/)
   assert.match(tenantStore, /if \(!appConfig\.authDisabled\) throw reason/)
+  assert.match(tenantStore, /selectInitialTenantId\(available, stored\)/)
+  assert.match(main, /await router\.isReady\(\)[\s\S]*?app\.mount/)
+  assert.match(router, /name: 'tenant-selection', query: \{ redirect: to\.fullPath \}/)
 })

@@ -35,6 +35,7 @@ test('covers tenant administration, invitation acceptance and household links', 
   assert.match(router, /!tenantSession\.tenants\.length[\s\S]*?name: 'invitations'/)
   assert.match(users, /status: 'removed'/)
   assert.match(users, /createHouseholdLinkGrant/)
+  assert.match(users, /La liaison du compte est temporairement indisponible/)
   assert.match(users, /Créer un profil/)
   assert.match(users, /saveHouseholdLink/)
   assert.match(users, />\s*Enregistrer\s*</)

@@ -14,6 +14,22 @@ const loading = ref(true)
 const members = computed(() => [...membersStore.members].sort((left, right) => (
   left.name.localeCompare(right.name, 'fr-FR')
 )))
+const residents = computed(() => members.value.filter((member) => member.member_type === 'resident'))
+const recurringGuests = computed(() => members.value.filter((member) => member.member_type === 'recurring_guest'))
+const memberGroups = computed(() => [
+  {
+    id: 'residents',
+    title: 'Membres du foyer',
+    emptyLabel: 'Aucun membre du foyer.',
+    members: residents.value,
+  },
+  {
+    id: 'guests',
+    title: 'Invités réguliers',
+    emptyLabel: 'Aucun invité régulier.',
+    members: recurringGuests.value,
+  },
+])
 
 const initialsFor = (member: HouseholdMember): string => member.name
   .split(/\s+/)
@@ -45,26 +61,40 @@ onMounted(async () => {
       Ajoutez d’abord une personne au foyer pour configurer ses habitudes.
     </p>
 
-    <section v-else class="habits-page__list" aria-label="Habitudes des personnes du foyer">
-      <button
-        v-for="member in members"
-        :key="member.uuid"
-        type="button"
-        class="habits-page__member"
-        :aria-label="`Configurer les habitudes de ${member.name}`"
-        @click="openHabits(member)"
+    <div v-else class="habits-page__groups">
+      <section
+        v-for="group in memberGroups"
+        :key="group.id"
+        class="habits-page__group"
+        :aria-labelledby="`habits-${group.id}-title`"
       >
-        <span class="habits-page__avatar" :style="{ backgroundColor: member.color }" aria-hidden="true">
-          <img v-if="member.avatar_data" :src="member.avatar_data" alt="" />
-          <span v-else>{{ initialsFor(member) }}</span>
-        </span>
-        <span>
-          <strong>{{ member.name }}</strong>
-          <small>Voir et modifier ses habitudes</small>
-        </span>
-        <span class="habits-page__arrow" aria-hidden="true">→</span>
-      </button>
-    </section>
+        <header class="habits-page__group-header">
+          <h2 :id="`habits-${group.id}-title`">{{ group.title }}</h2>
+          <span>{{ group.members.length }}</span>
+        </header>
+        <div v-if="group.members.length" class="habits-page__list">
+          <button
+            v-for="member in group.members"
+            :key="member.uuid"
+            type="button"
+            class="habits-page__member"
+            :aria-label="`Configurer les habitudes de ${member.name}`"
+            @click="openHabits(member)"
+          >
+            <span class="habits-page__avatar" :style="{ backgroundColor: member.color }" aria-hidden="true">
+              <img v-if="member.avatar_data" :src="member.avatar_data" alt="" />
+              <span v-else>{{ initialsFor(member) }}</span>
+            </span>
+            <span>
+              <strong>{{ member.name }}</strong>
+              <small>Voir et modifier ses habitudes</small>
+            </span>
+            <span class="habits-page__arrow" aria-hidden="true">→</span>
+          </button>
+        </div>
+        <p v-else class="habits-page__group-empty">{{ group.emptyLabel }}</p>
+      </section>
+    </div>
 
     <MemberMealRoutinePanel
       v-if="selectedMember"
@@ -77,6 +107,41 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.habits-page__groups,
+.habits-page__group {
+  display: grid;
+}
+
+.habits-page__groups {
+  gap: 28px;
+}
+
+.habits-page__group {
+  gap: 12px;
+}
+
+.habits-page__group-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.habits-page__group-header h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.habits-page__group-header span {
+  min-width: 28px;
+  padding: 3px 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+  font-weight: 750;
+  text-align: center;
+}
+
 .habits-page__list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -142,7 +207,14 @@ onMounted(async () => {
 }
 
 .habits-page__member small,
-.habits-page__empty { color: var(--color-text-secondary); }
+.habits-page__empty,
+.habits-page__group-empty { color: var(--color-text-secondary); }
+.habits-page__group-empty {
+  margin: 0;
+  padding: 16px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+}
 .habits-page__arrow { color: var(--color-primary); }
 .habits-page__error { color: var(--color-danger); }
 

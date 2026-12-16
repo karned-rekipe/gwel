@@ -41,6 +41,7 @@ const messageForError = (reason: unknown): string => {
     if (reason.status === 403) return 'Vous n’avez pas la permission de gérer les utilisateurs.'
     if (reason.status === 409) return reason.message || 'Cette action créerait un conflit.'
     if (reason.status === 412) return 'La liste a changé. Elle va être rechargée.'
+    if (reason.status === 503) return 'La liaison du compte est temporairement indisponible. Réessayez dans quelques instants.'
   }
   return reason instanceof Error ? reason.message : 'Une erreur inattendue est survenue.'
 }

@@ -10,6 +10,7 @@ import EquipmentLayer from '@/components/equipment/EquipmentLayer.vue'
 import RecipeLayer from '@/components/organisms/RecipeLayer.vue'
 import ResourceLayerDock from '@/components/resources/ResourceLayerDock.vue'
 import ResourceSearchBar from '@/components/resources/ResourceSearchBar.vue'
+import SettingsNavigation from '@/components/settings/SettingsNavigation.vue'
 import {
   useCreateEquipment,
   useDeleteEquipment,
@@ -312,6 +313,7 @@ onMounted(async () => {
 
 <template>
   <main class="equipment-page">
+    <SettingsNavigation title="Équipements" />
     <AppToast
       :message="imageGenerationMessage"
       :tone="imageGenerationTone"

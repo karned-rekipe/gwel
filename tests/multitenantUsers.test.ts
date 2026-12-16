@@ -15,12 +15,13 @@ test('keeps authentication enabled by default and local bypass explicit', async 
 })
 
 test('covers tenant administration, invitation acceptance and household links', async () => {
-  const [main, router, session, users, people, invitations, tenantApi, householdApi] = await Promise.all([
+  const [main, router, session, users, people, habits, invitations, tenantApi, householdApi] = await Promise.all([
     source('../src/main.ts'),
     source('../src/router/index.ts'),
     source('../src/stores/tenantSessionStore.ts'),
     source('../src/views/TenantUsersView.vue'),
     source('../src/views/planning/PlanningPeopleView.vue'),
+    source('../src/views/planning/PlanningHabitsView.vue'),
     source('../src/views/InvitationAcceptanceView.vue'),
     source('../src/services/tenantAccessService.ts'),
     source('../src/services/householdMemberService.ts'),
@@ -34,9 +35,13 @@ test('covers tenant administration, invitation acceptance and household links', 
   assert.match(router, /!tenantSession\.tenants\.length[\s\S]*?name: 'invitations'/)
   assert.match(users, /status: 'removed'/)
   assert.match(users, /createHouseholdLinkGrant/)
-  assert.match(users, /Créer une personne/)
-  assert.match(people, /Inviter puis lier/)
-  assert.match(people, /Compte retiré · liaison historique/)
+  assert.match(users, /Créer un profil/)
+  assert.match(users, /saveHouseholdLink/)
+  assert.match(users, />\s*Enregistrer\s*</)
+  assert.match(users, /id="invitations-heading"[\s\S]*?class="tenant-users__invite"/)
+  assert.doesNotMatch(users, /Invitez les personnes qui doivent se connecter/)
+  assert.doesNotMatch(people, /Compte/)
+  assert.match(habits, /PlanningSettingsShell title="Habitudes"/)
   assert.match(invitations, /refreshAuthentication/)
   assert.match(tenantApi, /\/v1\/invitations\/pending/)
   assert.match(tenantApi, /household-link-grant/)
@@ -72,7 +77,7 @@ test('exposes an accessible account menu and performs a complete OIDC logout', a
   assert.match(menu, /aria-haspopup="menu"/)
   assert.match(menu, /event\.key === 'Escape'/)
   assert.match(menu, /Connecté/)
-  assert.match(menu, /Changer de compte/)
+  assert.doesNotMatch(menu, /Changer de compte/)
   assert.match(menu, /Se déconnecter/)
   assert.match(auth, /export const changeAccount/)
   assert.match(auth, /ID_TOKEN_STORAGE_KEY/)

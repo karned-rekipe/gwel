@@ -4,8 +4,14 @@ import test from 'node:test'
 
 const source = (path: string) => readFile(new URL(path, import.meta.url), 'utf8')
 
-test('exposes one configuration home and six dedicated sections', async () => {
-  const router = await source('../src/router/index.ts')
+test('exposes one grouped configuration home with dedicated module pages', async () => {
+  const [router, settings, app, ingredients, equipment] = await Promise.all([
+    source('../src/router/index.ts'),
+    source('../src/views/SettingsHomeView.vue'),
+    source('../src/App.vue'),
+    source('../src/views/IngredientListView.vue'),
+    source('../src/views/EquipmentListView.vue'),
+  ])
 
   assert.match(router, /path: '\/settings',[\s\S]*?name: 'settings-home'/)
   assert.match(router, /path: '\/settings\/groups',[\s\S]*?props: \{ section: 'groups' \}/)
@@ -15,6 +21,19 @@ test('exposes one configuration home and six dedicated sections', async () => {
   assert.match(router, /path: '\/settings\/maintenance',[\s\S]*?props: \{ section: 'maintenance' \}/)
   assert.match(router, /path: '\/settings\/tags',[\s\S]*?name: 'tags-home'/)
   assert.match(router, /path: '\/settings\/ingredients',[\s\S]*?redirect: \{ name: 'settings-home' \}/)
+  assert.match(router, /path: '\/settings\/planning\/people',[\s\S]*?name: 'planning-settings-people'/)
+  assert.match(router, /path: '\/settings\/planning\/habits',[\s\S]*?name: 'planning-settings-habits'/)
+  assert.match(router, /path: '\/settings\/planning\/attendance',[\s\S]*?name: 'planning-settings-attendance'/)
+  for (const title of ['Compte', 'Recettes', 'Planning', 'Courses']) {
+    assert.match(settings, new RegExp(`title: '${title}'`))
+  }
+  assert.match(settings, /title: 'Comptes et accès'/)
+  assert.match(settings, /title: 'Habitudes'/)
+  assert.doesNotMatch(app, /to="\/ingredients"/)
+  assert.doesNotMatch(app, /to="\/equipment"/)
+  assert.doesNotMatch(app, /PlanningSettingsModal/)
+  assert.match(ingredients, /SettingsNavigation title="Ingrédients"/)
+  assert.match(equipment, /SettingsNavigation title="Équipements"/)
 })
 
 test('keeps destructive group and rayon actions inside the edit form', async () => {

@@ -25,6 +25,7 @@ const success = ref<string | null>(null)
 const inviteEmail = ref('')
 const inviteRole = ref<TenantRole>('member')
 const membershipAwaitingPerson = ref<TenantMembership | null>(null)
+const personSelections = ref<Record<string, string>>({})
 
 const tenantId = computed(() => tenantSession.activeTenantId ?? '')
 const roles: Array<{ value: TenantRole; label: string }> = [
@@ -57,6 +58,10 @@ const load = async (): Promise<void> => {
     invitations.value = invitationResult.items
     etag.value = membershipResult.etag || invitationResult.etag
     if (householdMembers.error) throw new Error(householdMembers.error)
+    personSelections.value = Object.fromEntries(membershipResult.items.map((membership) => [
+      membership.membership_id,
+      householdMembers.members.find((person) => person.membership_id === membership.membership_id)?.uuid ?? '',
+    ]))
   } catch (reason) {
     error.value = messageForError(reason)
   } finally {
@@ -172,15 +177,21 @@ const selectablePeople = (membership: TenantMembership): HouseholdMember[] =>
     (person) => person.membership_id === null || person.membership_id === membership.membership_id,
   )
 
-const changeHouseholdLink = (membership: TenantMembership, event: Event): void => {
-  const select = event.target as HTMLSelectElement
-  const personId = select.value
+const hasHouseholdLinkChange = (membership: TenantMembership): boolean => (
+  (personSelections.value[membership.membership_id] ?? '') !== (linkedPerson(membership)?.uuid ?? '')
+)
+
+const saveHouseholdLink = (membership: TenantMembership): void => {
+  const personId = personSelections.value[membership.membership_id] ?? ''
   const current = linkedPerson(membership)
   if (current?.uuid === personId || (!current && !personId)) return
 
   if (!personId) {
     if (!current || !window.confirm(`Délier ${membership.email} de ${current.name} ? Les plannings resteront inchangés.`)) {
-      select.value = current?.uuid ?? ''
+      personSelections.value = {
+        ...personSelections.value,
+        [membership.membership_id]: current?.uuid ?? '',
+      }
       return
     }
     void runMutation(
@@ -190,26 +201,39 @@ const changeHouseholdLink = (membership: TenantMembership, event: Event): void =
     return
   }
 
-  if (current) {
-    window.alert('Déliez d’abord la personne actuelle avant d’en choisir une autre.')
-    select.value = current.uuid
-    return
-  }
   const person = householdMembers.members.find((item) => item.uuid === personId)
   if (!person) {
-    select.value = ''
+    personSelections.value = {
+      ...personSelections.value,
+      [membership.membership_id]: current?.uuid ?? '',
+    }
     return
   }
-  if (!window.confirm(`Lier ${membership.email} à ${person.name} ?`)) {
-    select.value = ''
+  if (!window.confirm(`${current ? `Remplacer ${current.name} par ${person.name}` : `Lier ${membership.email} à ${person.name}`} ?`)) {
+    personSelections.value = {
+      ...personSelections.value,
+      [membership.membership_id]: current?.uuid ?? '',
+    }
     return
   }
   void runMutation(async () => {
-    const linkGrant = await tenantAccessService.createHouseholdLinkGrant(
-      tenantId.value,
-      membership.membership_id,
-    )
-    await householdMembers.linkMembership(person.uuid, membership.membership_id, linkGrant.grant)
+    if (current) await householdMembers.linkMembership(current.uuid, null, null)
+    try {
+      const linkGrant = await tenantAccessService.createHouseholdLinkGrant(
+        tenantId.value,
+        membership.membership_id,
+      )
+      await householdMembers.linkMembership(person.uuid, membership.membership_id, linkGrant.grant)
+    } catch (reason) {
+      if (current) {
+        const rollbackGrant = await tenantAccessService.createHouseholdLinkGrant(
+          tenantId.value,
+          membership.membership_id,
+        )
+        await householdMembers.linkMembership(current.uuid, membership.membership_id, rollbackGrant.grant)
+      }
+      throw reason
+    }
   }, `${membership.email} est maintenant lié à ${person.name}.`)
 }
 
@@ -230,46 +254,27 @@ const personCreated = (person: HouseholdMember): void => {
   }, `${person.name} a été créé et lié à ${membership.email}.`)
 }
 
+const membershipStatusLabel = (status: TenantMembership['status']): string => ({
+  active: 'Actif',
+  invited: 'Invitation en attente',
+  disabled: 'Désactivé',
+  removed: 'Retiré',
+})[status] ?? status
+
 onMounted(load)
 </script>
 
 <template>
   <main class="tenant-users">
-    <SettingsNavigation title="Utilisateurs" />
+    <SettingsNavigation title="Comptes et accès" />
 
-    <header class="tenant-users__intro">
-      <div>
-        <p>Foyer actif</p>
-        <h2>{{ tenantSession.activeTenant?.name }}</h2>
-      </div>
-      <p>Invitez les personnes qui doivent se connecter à Rekipe. Les personnes du planning sans compte restent inchangées.</p>
-    </header>
+    <p class="tenant-users__tenant">Foyer : <strong>{{ tenantSession.activeTenant?.name }}</strong></p>
 
     <p v-if="error" class="tenant-users__message tenant-users__message--error" role="alert">{{ error }}</p>
     <p v-if="success" class="tenant-users__message tenant-users__message--success" role="status">{{ success }}</p>
     <p v-if="loading" class="tenant-users__message">Chargement des utilisateurs…</p>
 
     <template v-else>
-      <section class="tenant-users__panel" aria-labelledby="invite-heading">
-        <div>
-          <p class="tenant-users__eyebrow">Nouvel accès</p>
-          <h3 id="invite-heading">Inviter une personne</h3>
-        </div>
-        <form class="tenant-users__invite" @submit.prevent="invite">
-          <label>
-            <span>Adresse e-mail</span>
-            <input v-model="inviteEmail" type="email" autocomplete="email" required placeholder="prenom@exemple.fr" />
-          </label>
-          <label>
-            <span>Rôle</span>
-            <select v-model="inviteRole">
-              <option v-for="role in roles" :key="role.value" :value="role.value">{{ role.label }}</option>
-            </select>
-          </label>
-          <button type="submit" :disabled="saving || !inviteEmail.trim()">Envoyer l’invitation</button>
-        </form>
-      </section>
-
       <section class="tenant-users__panel" aria-labelledby="members-heading">
         <div class="tenant-users__section-title">
           <div>
@@ -280,39 +285,52 @@ onMounted(load)
         </div>
         <ul class="tenant-users__list">
           <li v-for="member in members" :key="member.membership_id">
-            <div class="tenant-users__identity">
-              <span class="tenant-users__avatar" aria-hidden="true">{{ member.email.slice(0, 1).toUpperCase() }}</span>
-              <div>
-                <strong>{{ member.display_name || member.email }}</strong>
-                <small v-if="member.display_name">{{ member.email }}</small>
-                <span :class="['tenant-users__status', `tenant-users__status--${member.status}`]">{{ member.status }}</span>
+            <div class="tenant-users__member-main">
+              <div class="tenant-users__identity">
+                <span class="tenant-users__avatar" aria-hidden="true">{{ member.email.slice(0, 1).toUpperCase() }}</span>
+                <div>
+                  <strong>{{ member.display_name || member.email }}</strong>
+                  <small v-if="member.display_name">{{ member.email }}</small>
+                  <span :class="['tenant-users__status', `tenant-users__status--${member.status}`]">
+                    {{ membershipStatusLabel(member.status) }}
+                  </span>
+                </div>
+              </div>
+              <div class="tenant-users__person-settings">
+                <label class="tenant-users__person-link">
+                  <span>Profil du planning</span>
+                  <select
+                    v-model="personSelections[member.membership_id]"
+                    :disabled="saving || member.status === 'removed'"
+                  >
+                    <option value="">Aucun profil lié</option>
+                    <option v-for="person in selectablePeople(member)" :key="person.uuid" :value="person.uuid">
+                      {{ person.name }}
+                    </option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  class="tenant-users__quiet"
+                  :disabled="saving || member.status === 'removed' || !hasHouseholdLinkChange(member)"
+                  @click="saveHouseholdLink(member)"
+                >
+                  Enregistrer
+                </button>
+                <button
+                  v-if="!linkedPerson(member) && member.status !== 'removed'"
+                  type="button"
+                  class="tenant-users__quiet"
+                  :disabled="saving"
+                  @click="createPersonFor(member)"
+                >
+                  Créer un profil
+                </button>
               </div>
             </div>
             <div class="tenant-users__row-actions">
-              <label class="tenant-users__person-link">
-                <span>Personne du foyer</span>
-                <select
-                  :value="linkedPerson(member)?.uuid ?? ''"
-                  :disabled="saving || member.status === 'removed'"
-                  @change="changeHouseholdLink(member, $event)"
-                >
-                  <option value="">Aucune</option>
-                  <option v-for="person in selectablePeople(member)" :key="person.uuid" :value="person.uuid">
-                    {{ person.name }}
-                  </option>
-                </select>
-              </label>
-              <button
-                v-if="!linkedPerson(member) && member.status !== 'removed'"
-                type="button"
-                class="tenant-users__quiet"
-                :disabled="saving"
-                @click="createPersonFor(member)"
-              >
-                Créer une personne
-              </button>
               <label>
-                <span class="sr-only">Rôle de {{ member.email }}</span>
+                <span>Rôle</span>
                 <select :value="member.role" :disabled="saving || member.status === 'removed'" @change="changeRole(member, $event)">
                   <option v-for="role in roles" :key="role.value" :value="role.value">{{ role.label }}</option>
                 </select>
@@ -361,6 +379,23 @@ onMounted(load)
             </div>
           </li>
         </ul>
+        <form class="tenant-users__invite" aria-labelledby="invite-heading" @submit.prevent="invite">
+          <div class="tenant-users__invite-title">
+            <p class="tenant-users__eyebrow">Nouvel accès</p>
+            <h4 id="invite-heading">Inviter une personne</h4>
+          </div>
+          <label>
+            <span>Adresse e-mail</span>
+            <input v-model="inviteEmail" type="email" autocomplete="email" required placeholder="prenom@exemple.fr" />
+          </label>
+          <label>
+            <span>Rôle</span>
+            <select v-model="inviteRole">
+              <option v-for="role in roles" :key="role.value" :value="role.value">{{ role.label }}</option>
+            </select>
+          </label>
+          <button type="submit" :disabled="saving || !inviteEmail.trim()">Envoyer l’invitation</button>
+        </form>
       </section>
     </template>
 
@@ -380,26 +415,19 @@ onMounted(load)
   padding: clamp(24px, 4vw, 48px) var(--page-gutter) 72px;
 }
 
-.tenant-users__intro,
 .tenant-users__section-title,
 .tenant-users__list li,
 .tenant-users__row-actions,
 .tenant-users__identity,
+.tenant-users__person-settings,
 .tenant-users__invite {
   display: flex;
   align-items: center;
 }
 
-.tenant-users__intro {
-  justify-content: space-between;
-  gap: 24px;
-  margin: 24px 0;
-}
-
-.tenant-users__intro > p {
-  max-width: 520px;
+.tenant-users__tenant {
+  margin: 18px 0 24px;
   color: var(--color-text-secondary);
-  line-height: 1.55;
 }
 
 .tenant-users h2,
@@ -408,8 +436,7 @@ onMounted(load)
   margin-top: 0;
 }
 
-.tenant-users__eyebrow,
-.tenant-users__intro > div > p {
+.tenant-users__eyebrow {
   margin-bottom: 5px;
   color: var(--color-primary);
   font-size: 0.72rem;
@@ -429,9 +456,15 @@ onMounted(load)
 
 .tenant-users__invite {
   align-items: end;
+  display: grid;
+  grid-template-columns: minmax(150px, 0.8fr) minmax(220px, 1fr) minmax(150px, 0.7fr) auto;
   gap: 12px;
-  margin-top: 16px;
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--color-border);
 }
+
+.tenant-users__invite-title h4 { margin: 0; }
 
 .tenant-users label {
   display: grid;
@@ -489,6 +522,13 @@ onMounted(load)
   border-top: 1px solid var(--color-border);
 }
 
+.tenant-users__member-main {
+  min-width: 0;
+  display: grid;
+  flex: 1 1 520px;
+  gap: 14px;
+}
+
 .tenant-users__identity,
 .tenant-users__row-actions {
   flex-wrap: wrap;
@@ -496,7 +536,13 @@ onMounted(load)
 }
 
 .tenant-users__person-link {
-  min-width: 180px;
+  min-width: min(250px, 100%);
+}
+
+.tenant-users__person-settings {
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
 }
 
 .tenant-users__identity > div {
@@ -581,7 +627,6 @@ onMounted(load)
     padding-inline: 12px;
   }
 
-  .tenant-users__intro,
   .tenant-users__invite,
   .tenant-users__list li {
     align-items: stretch;
@@ -591,6 +636,8 @@ onMounted(load)
   .tenant-users__row-actions {
     width: 100%;
   }
+
+  .tenant-users__invite { display: flex; }
 
   .tenant-users__row-actions label,
   .tenant-users__row-actions select,

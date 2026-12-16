@@ -10,6 +10,7 @@ import IngredientLayer from '@/components/ingredients/IngredientLayer.vue'
 import RecipeLayer from '@/components/organisms/RecipeLayer.vue'
 import ResourceLayerDock from '@/components/resources/ResourceLayerDock.vue'
 import ResourceSearchBar from '@/components/resources/ResourceSearchBar.vue'
+import SettingsNavigation from '@/components/settings/SettingsNavigation.vue'
 import {
   useCreateIngredient,
   useDeleteIngredient,
@@ -571,6 +572,7 @@ onMounted(async () => {
 
 <template>
   <main class="ingredient-page">
+    <SettingsNavigation title="Ingrédients" />
     <AppToast
       :message="imageGenerationMessage"
       :tone="imageGenerationTone"

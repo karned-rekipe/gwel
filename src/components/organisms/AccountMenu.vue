@@ -9,7 +9,6 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  changeAccount: []
   logout: []
 }>()
 
@@ -53,11 +52,6 @@ const handleDocumentKeydown = (event: KeyboardEvent): void => {
 const requestLogout = (): void => {
   close()
   emit('logout')
-}
-
-const requestAccountChange = (): void => {
-  close()
-  emit('changeAccount')
 }
 
 onMounted(() => {
@@ -109,14 +103,6 @@ onBeforeUnmount(() => {
       </div>
       <button
         ref="firstAction"
-        type="button"
-        class="account-menu__action"
-        role="menuitem"
-        @click="requestAccountChange"
-      >
-        Changer de compte
-      </button>
-      <button
         type="button"
         class="account-menu__action account-menu__logout"
         role="menuitem"

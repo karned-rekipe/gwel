@@ -175,6 +175,51 @@ const router = createRouter({
       redirect: { name: 'settings-home' },
     },
     {
+      path: '/settings/planning',
+      name: 'planning-preferences',
+      redirect: { name: 'settings-home' },
+    },
+    {
+      path: '/settings/planning/people',
+      name: 'planning-settings-people',
+      component: () => import('../views/planning/PlanningPeopleView.vue'),
+      meta: {
+        title: 'Personnes',
+      },
+    },
+    {
+      path: '/settings/planning/habits',
+      name: 'planning-settings-habits',
+      component: () => import('../views/planning/PlanningHabitsView.vue'),
+      meta: {
+        title: 'Habitudes',
+      },
+    },
+    {
+      path: '/settings/planning/vacations',
+      name: 'planning-settings-vacations',
+      component: () => import('../views/planning/PlanningVacationsView.vue'),
+      meta: {
+        title: 'Vacances scolaires',
+      },
+    },
+    {
+      path: '/settings/planning/attendance',
+      name: 'planning-settings-attendance',
+      component: () => import('../views/planning/PlanningAttendanceView.vue'),
+      meta: {
+        title: 'Présences aux repas',
+      },
+    },
+    {
+      path: '/settings/planning/meals',
+      name: 'planning-settings-meals',
+      component: () => import('../views/planning/PlanningMealPreferencesView.vue'),
+      meta: {
+        title: 'Repas',
+      },
+    },
+    {
       path: '/tags',
       redirect: { name: 'tags-home' },
     },
@@ -204,28 +249,27 @@ const router = createRouter({
     },
     {
       path: '/planning/preferences',
-      name: 'planning-preferences',
-      redirect: { name: 'planning-list', query: { settings: 'hub' } },
+      redirect: { name: 'settings-home' },
     },
     {
       path: '/planning/preferences/people',
-      name: 'planning-settings-people',
-      redirect: { name: 'planning-list', query: { settings: 'people' } },
+      redirect: { name: 'planning-settings-people' },
+    },
+    {
+      path: '/planning/preferences/habits',
+      redirect: { name: 'planning-settings-habits' },
     },
     {
       path: '/planning/preferences/vacations',
-      name: 'planning-settings-vacations',
-      redirect: { name: 'planning-list', query: { settings: 'vacations' } },
+      redirect: { name: 'planning-settings-vacations' },
     },
     {
       path: '/planning/preferences/attendance',
-      name: 'planning-settings-attendance',
-      redirect: { name: 'planning-list', query: { settings: 'attendance' } },
+      redirect: { name: 'planning-settings-attendance' },
     },
     {
       path: '/planning/preferences/meals',
-      name: 'planning-settings-meals',
-      redirect: { name: 'planning-list', query: { settings: 'meals' } },
+      redirect: { name: 'planning-settings-meals' },
     },
     {
       path: '/planning/:uuid',

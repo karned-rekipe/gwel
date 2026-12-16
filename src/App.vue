@@ -7,7 +7,7 @@ import PlanningSettingsModal, {
 } from '@/components/planning/PlanningSettingsModal.vue'
 import ChatAssistant from '@/components/organisms/ChatAssistant.vue'
 import AccountMenu from '@/components/organisms/AccountMenu.vue'
-import { getCurrentIdentity, logout, observeRemoteLogout } from '@/services/auth'
+import { changeAccount, getCurrentIdentity, logout, observeRemoteLogout } from '@/services/auth'
 import { useTenantSessionStore } from '@/stores/tenantSessionStore'
 
 const route = useRoute()
@@ -64,6 +64,11 @@ const purgeUserState = (): void => {
 const handleLogout = (): void => {
   purgeUserState()
   void logout()
+}
+
+const handleChangeAccount = (): void => {
+  purgeUserState()
+  void changeAccount()
 }
 
 let stopLogoutObservation: (() => void) | null = null
@@ -218,6 +223,7 @@ watch(
             :identity="accountIdentity"
             :tenant-name="tenantSession.activeTenant?.name ?? null"
             :roles="tenantSession.activeTenant?.roles ?? []"
+            @change-account="handleChangeAccount"
             @logout="handleLogout"
           />
         </div>

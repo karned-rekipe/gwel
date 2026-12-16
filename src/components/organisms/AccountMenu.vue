@@ -9,12 +9,13 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  changeAccount: []
   logout: []
 }>()
 
 const root = ref<HTMLElement | null>(null)
 const trigger = ref<HTMLButtonElement | null>(null)
-const logoutButton = ref<HTMLButtonElement | null>(null)
+const firstAction = ref<HTMLButtonElement | null>(null)
 const open = ref(false)
 
 const roleLabel = computed(() => {
@@ -33,7 +34,7 @@ const close = (restoreFocus = false): void => {
 
 const toggle = (): void => {
   open.value = !open.value
-  if (open.value) void nextTick(() => logoutButton.value?.focus())
+  if (open.value) void nextTick(() => firstAction.value?.focus())
 }
 
 const handleDocumentPointer = (event: PointerEvent): void => {
@@ -52,6 +53,11 @@ const handleDocumentKeydown = (event: KeyboardEvent): void => {
 const requestLogout = (): void => {
   close()
   emit('logout')
+}
+
+const requestAccountChange = (): void => {
+  close()
+  emit('changeAccount')
 }
 
 onMounted(() => {
@@ -79,6 +85,10 @@ onBeforeUnmount(() => {
       @click="toggle"
     >
       <span class="account-menu__avatar" aria-hidden="true">{{ identity.initials }}</span>
+      <span class="account-menu__trigger-copy">
+        <small>Connecté</small>
+        <span>{{ identity.email || identity.preferredUsername || identity.displayName }}</span>
+      </span>
     </button>
 
     <div
@@ -98,9 +108,17 @@ onBeforeUnmount(() => {
         <small v-if="roleLabel">{{ roleLabel }}</small>
       </div>
       <button
-        ref="logoutButton"
+        ref="firstAction"
         type="button"
-        class="account-menu__logout"
+        class="account-menu__action"
+        role="menuitem"
+        @click="requestAccountChange"
+      >
+        Changer de compte
+      </button>
+      <button
+        type="button"
+        class="account-menu__action account-menu__logout"
         role="menuitem"
         @click="requestLogout"
       >
@@ -116,12 +134,13 @@ onBeforeUnmount(() => {
 }
 
 .account-menu__trigger {
-  width: 40px;
+  max-width: min(250px, 30vw);
   height: 40px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  padding: 0;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 8px 0 3px;
   border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
@@ -134,12 +153,13 @@ onBeforeUnmount(() => {
 }
 
 .account-menu__trigger:focus-visible,
-.account-menu__logout:focus-visible {
+.account-menu__action:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
 .account-menu__avatar {
+  flex: 0 0 auto;
   width: 34px;
   height: 34px;
   display: inline-flex;
@@ -151,6 +171,32 @@ onBeforeUnmount(() => {
   font-size: 0.76rem;
   font-weight: 800;
   letter-spacing: 0.04em;
+}
+
+.account-menu__trigger-copy {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  text-align: left;
+}
+
+.account-menu__trigger-copy small {
+  color: var(--color-text-tertiary);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.account-menu__trigger-copy > span {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .account-menu__panel {
@@ -189,24 +235,37 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--color-border);
 }
 
-.account-menu__logout {
+.account-menu__action {
   width: 100%;
   min-height: 40px;
   padding: 9px 10px;
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
-  color: var(--color-danger, #9f2d2d);
+  color: var(--color-text-primary);
   font: inherit;
   font-weight: 700;
   text-align: left;
 }
 
-.account-menu__logout:hover {
+.account-menu__action:hover {
   background: color-mix(in srgb, currentColor 9%, transparent);
 }
 
+.account-menu__logout {
+  color: var(--color-danger, #9f2d2d);
+}
+
 @media (max-width: 720px) {
+  .account-menu__trigger {
+    width: 40px;
+    padding: 0 3px;
+  }
+
+  .account-menu__trigger-copy {
+    display: none;
+  }
+
   .account-menu__panel {
     position: fixed;
     top: 66px;

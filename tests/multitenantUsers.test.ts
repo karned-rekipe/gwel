@@ -71,11 +71,29 @@ test('exposes an accessible account menu and performs a complete OIDC logout', a
   assert.match(app, /tenantSession\.clearSession\(\)/)
   assert.match(menu, /aria-haspopup="menu"/)
   assert.match(menu, /event\.key === 'Escape'/)
+  assert.match(menu, /Connecté/)
+  assert.match(menu, /Changer de compte/)
   assert.match(menu, /Se déconnecter/)
+  assert.match(auth, /export const changeAccount/)
   assert.match(auth, /ID_TOKEN_STORAGE_KEY/)
   assert.match(auth, /buildEndSessionUrl/)
   assert.match(auth, /observeRemoteLogout/)
   assert.match(auth, /clearUserScopedStorage/)
   assert.doesNotMatch(auth, /refresh_token.*searchParams\.set/)
   assert.match(tenantStore, /function clearSession\(\)/)
+})
+
+test('presents invitations with user-facing account recovery actions', async () => {
+  const [router, invitations] = await Promise.all([
+    source('../src/router/index.ts'),
+    source('../src/views/InvitationAcceptanceView.vue'),
+  ])
+
+  assert.match(router, /title: 'Invitation'/)
+  assert.match(invitations, /<h1>Invitation<\/h1>/)
+  assert.match(invitations, /Vous n'avez pas d'invitation pour le moment !/)
+  assert.match(invitations, /Vous pouvez vous connecter avec votre adresse e-mail\./)
+  assert.match(invitations, /Changer de compte/)
+  assert.doesNotMatch(invitations, /Votre mot de passe reste géré/)
+  assert.doesNotMatch(invitations, /invitation-page__eyebrow/)
 })

@@ -25,14 +25,21 @@ const success = ref<string | null>(null)
 const inviteEmail = ref('')
 const inviteRole = ref<TenantRole>('member')
 const membershipAwaitingPerson = ref<TenantMembership | null>(null)
-const personSelections = ref<Record<string, string>>({})
+const profileMembership = ref<TenantMembership | null>(null)
+const selectedPersonId = ref('')
+const roleMembership = ref<TenantMembership | null>(null)
+const selectedRole = ref<TenantRole>('member')
 
 const tenantId = computed(() => tenantSession.activeTenantId ?? '')
-const roles: Array<{ value: TenantRole; label: string }> = [
-  { value: 'admin', label: 'Administrateur' },
-  { value: 'member', label: 'Membre' },
-  { value: 'child', label: 'Enfant' },
-  { value: 'guest', label: 'Invité' },
+const visibleMembers = computed(() => members.value.filter(
+  (membership) => membership.status !== 'invited' && membership.status !== 'removed',
+))
+const pendingInvitations = computed(() => invitations.value.filter((invitation) => invitation.status === 'pending'))
+const roles: Array<{ value: TenantRole; label: string; description: string }> = [
+  { value: 'admin', label: 'Administrateur', description: 'Gère les comptes et la configuration du foyer.' },
+  { value: 'member', label: 'Membre', description: 'Utilise les fonctionnalités du foyer.' },
+  { value: 'child', label: 'Enfant', description: 'Dispose d’un accès adapté à un enfant.' },
+  { value: 'guest', label: 'Invité', description: 'Dispose d’un accès limité au foyer.' },
 ]
 
 const messageForError = (reason: unknown): string => {
@@ -59,10 +66,6 @@ const load = async (): Promise<void> => {
     invitations.value = invitationResult.items
     etag.value = membershipResult.etag || invitationResult.etag
     if (householdMembers.error) throw new Error(householdMembers.error)
-    personSelections.value = Object.fromEntries(membershipResult.items.map((membership) => [
-      membership.membership_id,
-      householdMembers.members.find((person) => person.membership_id === membership.membership_id)?.uuid ?? '',
-    ]))
   } catch (reason) {
     error.value = messageForError(reason)
   } finally {
@@ -70,7 +73,7 @@ const load = async (): Promise<void> => {
   }
 }
 
-const runMutation = async (action: () => Promise<void>, message: string): Promise<void> => {
+const runMutation = async (action: () => Promise<void>, message: string): Promise<boolean> => {
   saving.value = true
   error.value = null
   success.value = null
@@ -78,9 +81,11 @@ const runMutation = async (action: () => Promise<void>, message: string): Promis
     await action()
     success.value = message
     await load()
+    return true
   } catch (reason) {
     error.value = messageForError(reason)
     if (reason instanceof ApiClientError && reason.status === 412) await load()
+    return false
   } finally {
     saving.value = false
   }
@@ -99,35 +104,43 @@ const invite = async (): Promise<void> => {
   if (!error.value) inviteEmail.value = ''
 }
 
-const changeRole = (member: TenantMembership, event: Event): void => {
-  const role = (event.target as HTMLSelectElement).value as TenantRole
-  if (role === member.role) return
-  if (!window.confirm(`Attribuer le rôle « ${roles.find((item) => item.value === role)?.label} » à ${member.email} ?`)) {
-    ;(event.target as HTMLSelectElement).value = member.role
+const openRoleModal = (member: TenantMembership): void => {
+  roleMembership.value = member
+  selectedRole.value = member.role
+}
+
+const closeRoleModal = (): void => {
+  roleMembership.value = null
+}
+
+const saveRole = async (): Promise<void> => {
+  const member = roleMembership.value
+  if (!member) return
+  if (selectedRole.value === member.role) {
+    closeRoleModal()
     return
   }
-  void runMutation(
+  const updated = await runMutation(
     () => tenantAccessService.updateMembership(
       tenantId.value,
       member.membership_id,
       etag.value,
-      { role },
+      { role: selectedRole.value },
     ),
     `Rôle de ${member.email} mis à jour.`,
   )
+  if (updated) closeRoleModal()
 }
 
-const toggleMembership = (member: TenantMembership): void => {
-  const disabling = member.status === 'active'
-  if (!window.confirm(`${disabling ? 'Désactiver' : 'Réactiver'} ${member.email} ?`)) return
+const reactivateMembership = (member: TenantMembership): void => {
   void runMutation(
     () => tenantAccessService.updateMembership(
       tenantId.value,
       member.membership_id,
       etag.value,
-      { status: disabling ? 'disabled' : 'active' },
+      { status: 'active' },
     ),
-    `${member.email} ${disabling ? 'désactivé' : 'réactivé'}.`,
+    `${member.email} a été réactivé.`,
   )
 }
 
@@ -178,46 +191,42 @@ const selectablePeople = (membership: TenantMembership): HouseholdMember[] =>
     (person) => person.membership_id === null || person.membership_id === membership.membership_id,
   )
 
-const hasHouseholdLinkChange = (membership: TenantMembership): boolean => (
-  (personSelections.value[membership.membership_id] ?? '') !== (linkedPerson(membership)?.uuid ?? '')
-)
+const householdMemberTypeLabel = (member: HouseholdMember): string =>
+  member.member_type === 'resident' ? 'Membre du foyer' : 'Invité récurrent'
 
-const saveHouseholdLink = (membership: TenantMembership): void => {
-  const personId = personSelections.value[membership.membership_id] ?? ''
+const openProfileModal = (membership: TenantMembership): void => {
+  profileMembership.value = membership
+  selectedPersonId.value = linkedPerson(membership)?.uuid ?? ''
+}
+
+const closeProfileModal = (): void => {
+  profileMembership.value = null
+  selectedPersonId.value = ''
+}
+
+const saveHouseholdLink = async (): Promise<void> => {
+  const membership = profileMembership.value
+  if (!membership) return
+  const personId = selectedPersonId.value
   const current = linkedPerson(membership)
-  if (current?.uuid === personId || (!current && !personId)) return
+  if (current?.uuid === personId || (!current && !personId)) {
+    closeProfileModal()
+    return
+  }
 
   if (!personId) {
-    if (!current || !window.confirm(`Délier ${membership.email} de ${current.name} ? Les plannings resteront inchangés.`)) {
-      personSelections.value = {
-        ...personSelections.value,
-        [membership.membership_id]: current?.uuid ?? '',
-      }
-      return
-    }
-    void runMutation(
+    if (!current) return
+    const updated = await runMutation(
       () => householdMembers.linkMembership(current.uuid, null, null).then(() => undefined),
       `${membership.email} n’est plus lié à une personne du foyer.`,
     )
+    if (updated) closeProfileModal()
     return
   }
 
   const person = householdMembers.members.find((item) => item.uuid === personId)
-  if (!person) {
-    personSelections.value = {
-      ...personSelections.value,
-      [membership.membership_id]: current?.uuid ?? '',
-    }
-    return
-  }
-  if (!window.confirm(`${current ? `Remplacer ${current.name} par ${person.name}` : `Lier ${membership.email} à ${person.name}`} ?`)) {
-    personSelections.value = {
-      ...personSelections.value,
-      [membership.membership_id]: current?.uuid ?? '',
-    }
-    return
-  }
-  void runMutation(async () => {
+  if (!person) return
+  const updated = await runMutation(async () => {
     if (current) await householdMembers.linkMembership(current.uuid, null, null)
     try {
       const linkGrant = await tenantAccessService.createHouseholdLinkGrant(
@@ -236,9 +245,11 @@ const saveHouseholdLink = (membership: TenantMembership): void => {
       throw reason
     }
   }, `${membership.email} est maintenant lié à ${person.name}.`)
+  if (updated) closeProfileModal()
 }
 
 const createPersonFor = (membership: TenantMembership): void => {
+  closeProfileModal()
   membershipAwaitingPerson.value = membership
 }
 
@@ -279,74 +290,64 @@ onMounted(load)
       <section class="tenant-users__panel" aria-labelledby="members-heading">
         <div class="tenant-users__section-title">
           <div>
-            <p class="tenant-users__eyebrow">{{ members.length }} accès</p>
-            <h3 id="members-heading">Membres</h3>
+            <p class="tenant-users__eyebrow">{{ visibleMembers.length }} accès</p>
+            <h3 id="members-heading">Comptes du foyer</h3>
           </div>
           <button type="button" class="tenant-users__quiet" :disabled="loading" @click="load">Actualiser</button>
         </div>
+        <p v-if="!visibleMembers.length" class="tenant-users__empty">Aucun compte actif dans ce foyer.</p>
         <ul class="tenant-users__list">
-          <li v-for="member in members" :key="member.membership_id">
-            <div class="tenant-users__member-main">
-              <div class="tenant-users__identity">
-                <span class="tenant-users__avatar" aria-hidden="true">{{ member.email.slice(0, 1).toUpperCase() }}</span>
-                <div>
-                  <strong>{{ member.display_name || member.email }}</strong>
-                  <small v-if="member.display_name">{{ member.email }}</small>
-                  <span :class="['tenant-users__status', `tenant-users__status--${member.status}`]">
-                    {{ membershipStatusLabel(member.status) }}
-                  </span>
-                </div>
+          <li v-for="member in visibleMembers" :key="member.membership_id" class="tenant-users__member">
+            <div class="tenant-users__identity">
+              <span class="tenant-users__avatar" aria-hidden="true">{{ member.email.slice(0, 1).toUpperCase() }}</span>
+              <div>
+                <strong>{{ member.display_name || member.email }}</strong>
+                <small v-if="member.display_name">{{ member.email }}</small>
+                <span :class="['tenant-users__status', `tenant-users__status--${member.status}`]">
+                  {{ membershipStatusLabel(member.status) }}
+                </span>
               </div>
-              <div class="tenant-users__person-settings">
-                <label class="tenant-users__person-link">
-                  <span>Profil du planning</span>
-                  <select
-                    v-model="personSelections[member.membership_id]"
-                    :disabled="saving || member.status === 'removed'"
-                  >
-                    <option value="">Aucun profil lié</option>
-                    <option v-for="person in selectablePeople(member)" :key="person.uuid" :value="person.uuid">
-                      {{ person.name }}
-                    </option>
-                  </select>
-                </label>
+            </div>
+
+            <div class="tenant-users__member-settings">
+              <div class="tenant-users__setting">
+                <span>Profil du planning</span>
+                <strong>{{ linkedPerson(member)?.name ?? 'Aucun profil associé' }}</strong>
                 <button
                   type="button"
-                  class="tenant-users__quiet"
-                  :disabled="saving || member.status === 'removed' || !hasHouseholdLinkChange(member)"
-                  @click="saveHouseholdLink(member)"
-                >
-                  Enregistrer
-                </button>
-                <button
-                  v-if="!linkedPerson(member) && member.status !== 'removed'"
-                  type="button"
-                  class="tenant-users__quiet"
+                  class="tenant-users__text-action"
                   :disabled="saving"
-                  @click="createPersonFor(member)"
+                  @click="openProfileModal(member)"
                 >
-                  Créer un profil
+                  {{ linkedPerson(member) ? 'Changer' : 'Associer' }}
+                </button>
+              </div>
+
+              <div class="tenant-users__setting">
+                <span>Rôle</span>
+                <strong>{{ roleLabel(member.role) }}</strong>
+                <button
+                  type="button"
+                  class="tenant-users__text-action"
+                  :disabled="saving"
+                  @click="openRoleModal(member)"
+                >
+                  Modifier
                 </button>
               </div>
             </div>
+
             <div class="tenant-users__row-actions">
-              <label>
-                <span>Rôle</span>
-                <select :value="member.role" :disabled="saving || member.status === 'removed'" @change="changeRole(member, $event)">
-                  <option v-for="role in roles" :key="role.value" :value="role.value">{{ role.label }}</option>
-                </select>
-              </label>
               <button
-                v-if="member.status === 'active' || member.status === 'disabled'"
+                v-if="member.status === 'disabled'"
                 type="button"
                 class="tenant-users__quiet"
                 :disabled="saving"
-                @click="toggleMembership(member)"
+                @click="reactivateMembership(member)"
               >
-                {{ member.status === 'active' ? 'Désactiver' : 'Réactiver' }}
+                Réactiver
               </button>
               <button
-                v-if="member.status !== 'removed'"
                 type="button"
                 class="tenant-users__danger"
                 :disabled="saving"
@@ -364,9 +365,9 @@ onMounted(load)
           <p class="tenant-users__eyebrow">En attente</p>
           <h3 id="invitations-heading">Invitations</h3>
         </div>
-        <p v-if="!invitations.filter((item) => item.status === 'pending').length" class="tenant-users__empty">Aucune invitation en attente.</p>
+        <p v-if="!pendingInvitations.length" class="tenant-users__empty">Aucune invitation en attente.</p>
         <ul v-else class="tenant-users__list">
-          <li v-for="invitation in invitations.filter((item) => item.status === 'pending')" :key="invitation.invitation_id">
+          <li v-for="invitation in pendingInvitations" :key="invitation.invitation_id">
             <div class="tenant-users__identity">
               <span class="tenant-users__avatar tenant-users__avatar--pending" aria-hidden="true">✉</span>
               <div>
@@ -406,6 +407,124 @@ onMounted(load)
       @close="membershipAwaitingPerson = null"
       @saved="personCreated"
     />
+
+    <Teleport to="body">
+      <div
+        v-if="profileMembership"
+        class="tenant-users__modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="profile-modal-title"
+        tabindex="-1"
+        @click.self="closeProfileModal"
+        @keydown.esc.stop="closeProfileModal"
+      >
+        <section class="tenant-users__modal-panel">
+          <header class="tenant-users__modal-header">
+            <div>
+              <p class="tenant-users__eyebrow">Profil du planning</p>
+              <h2 id="profile-modal-title">Associer un profil</h2>
+            </div>
+            <button type="button" class="tenant-users__modal-close" aria-label="Fermer" @click="closeProfileModal">×</button>
+          </header>
+          <p class="tenant-users__modal-description">
+            Choisissez le profil qui correspond à <strong>{{ profileMembership.email }}</strong>.
+          </p>
+          <div v-if="selectablePeople(profileMembership).length" class="tenant-users__choices">
+            <button
+              v-for="person in selectablePeople(profileMembership)"
+              :key="person.uuid"
+              type="button"
+              :class="['tenant-users__choice', { 'tenant-users__choice--selected': selectedPersonId === person.uuid }]"
+              :aria-pressed="selectedPersonId === person.uuid"
+              @click="selectedPersonId = person.uuid"
+            >
+              <span class="tenant-users__profile-avatar" :style="{ backgroundColor: person.color }" aria-hidden="true">
+                {{ person.name.slice(0, 1).toLocaleUpperCase('fr-FR') }}
+              </span>
+              <span>
+                <strong>{{ person.name }}</strong>
+                <small>{{ householdMemberTypeLabel(person) }}</small>
+              </span>
+              <span v-if="selectedPersonId === person.uuid" class="tenant-users__choice-check" aria-hidden="true">✓</span>
+            </button>
+          </div>
+          <p v-else class="tenant-users__empty">Tous les profils sont déjà associés à un compte.</p>
+          <button type="button" class="tenant-users__create-profile" @click="createPersonFor(profileMembership)">
+            <span aria-hidden="true">＋</span>
+            Créer un nouveau profil
+          </button>
+          <footer class="tenant-users__modal-actions">
+            <button
+              v-if="linkedPerson(profileMembership)"
+              type="button"
+              class="tenant-users__danger tenant-users__modal-unlink"
+              :disabled="saving"
+              @click="selectedPersonId = ''; saveHouseholdLink()"
+            >
+              Dissocier
+            </button>
+            <span v-else></span>
+            <div>
+              <button type="button" class="tenant-users__quiet" @click="closeProfileModal">Annuler</button>
+              <button
+                type="button"
+                :disabled="saving || !selectedPersonId || selectedPersonId === linkedPerson(profileMembership)?.uuid"
+                @click="saveHouseholdLink"
+              >
+                {{ saving ? 'Association…' : 'Associer' }}
+              </button>
+            </div>
+          </footer>
+        </section>
+      </div>
+
+      <div
+        v-if="roleMembership"
+        class="tenant-users__modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="role-modal-title"
+        tabindex="-1"
+        @click.self="closeRoleModal"
+        @keydown.esc.stop="closeRoleModal"
+      >
+        <section class="tenant-users__modal-panel tenant-users__modal-panel--role">
+          <header class="tenant-users__modal-header">
+            <div>
+              <p class="tenant-users__eyebrow">Droits d’accès</p>
+              <h2 id="role-modal-title">Choisir un rôle</h2>
+            </div>
+            <button type="button" class="tenant-users__modal-close" aria-label="Fermer" @click="closeRoleModal">×</button>
+          </header>
+          <p class="tenant-users__modal-description">
+            Définissez ce que <strong>{{ roleMembership.email }}</strong> peut faire dans ce foyer.
+          </p>
+          <div class="tenant-users__choices">
+            <button
+              v-for="role in roles"
+              :key="role.value"
+              type="button"
+              :class="['tenant-users__choice', { 'tenant-users__choice--selected': selectedRole === role.value }]"
+              :aria-pressed="selectedRole === role.value"
+              @click="selectedRole = role.value"
+            >
+              <span>
+                <strong>{{ role.label }}</strong>
+                <small>{{ role.description }}</small>
+              </span>
+              <span v-if="selectedRole === role.value" class="tenant-users__choice-check" aria-hidden="true">✓</span>
+            </button>
+          </div>
+          <footer class="tenant-users__modal-actions tenant-users__modal-actions--end">
+            <button type="button" class="tenant-users__quiet" @click="closeRoleModal">Annuler</button>
+            <button type="button" :disabled="saving" @click="saveRole">
+              {{ saving ? 'Enregistrement…' : 'Enregistrer' }}
+            </button>
+          </footer>
+        </section>
+      </div>
+    </Teleport>
   </main>
 </template>
 
@@ -420,7 +539,6 @@ onMounted(load)
 .tenant-users__list li,
 .tenant-users__row-actions,
 .tenant-users__identity,
-.tenant-users__person-settings,
 .tenant-users__invite {
   display: flex;
   align-items: center;
@@ -523,11 +641,10 @@ onMounted(load)
   border-top: 1px solid var(--color-border);
 }
 
-.tenant-users__member-main {
-  min-width: 0;
+.tenant-users__list li.tenant-users__member {
   display: grid;
-  flex: 1 1 520px;
-  gap: 14px;
+  grid-template-columns: minmax(220px, 1.15fr) minmax(330px, 1.6fr) auto;
+  padding-block: 18px;
 }
 
 .tenant-users__identity,
@@ -536,19 +653,61 @@ onMounted(load)
   gap: 10px;
 }
 
-.tenant-users__person-link {
-  min-width: min(250px, 100%);
+.tenant-users__identity {
+  min-width: 0;
 }
 
-.tenant-users__person-settings {
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: end;
+.tenant-users__identity strong,
+.tenant-users__identity small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tenant-users__identity > div {
+  min-width: 0;
   display: grid;
   gap: 3px;
+}
+
+.tenant-users__member-settings {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(170px, 1fr) minmax(130px, 0.7fr);
+  gap: 12px;
+}
+
+.tenant-users__setting {
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  padding-left: 16px;
+  border-left: 1px solid var(--color-border);
+}
+
+.tenant-users__setting > span {
+  color: var(--color-text-tertiary);
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.tenant-users__setting > strong {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: 0.9rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tenant-users button.tenant-users__text-action {
+  width: fit-content;
+  min-height: auto;
+  padding: 2px 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font-size: 0.78rem;
 }
 
 .tenant-users__identity small,
@@ -596,13 +755,13 @@ onMounted(load)
   color: var(--color-success);
 }
 
-.tenant-users button.tenant-users__quiet {
+button.tenant-users__quiet {
   border: 1px solid var(--color-border);
   background: transparent;
   color: var(--color-text-secondary);
 }
 
-.tenant-users button.tenant-users__danger {
+button.tenant-users__danger {
   background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface));
   color: var(--color-danger);
 }
@@ -623,15 +782,199 @@ onMounted(load)
   color: var(--color-success);
 }
 
+.tenant-users__modal {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.46);
+}
+
+.tenant-users__modal-panel {
+  width: min(560px, 100%);
+  display: grid;
+  gap: 18px;
+  padding: 24px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.tenant-users__modal-panel--role {
+  width: min(520px, 100%);
+}
+
+.tenant-users__modal-header,
+.tenant-users__modal-actions,
+.tenant-users__modal-actions > div {
+  display: flex;
+  align-items: center;
+}
+
+.tenant-users__modal-header,
+.tenant-users__modal-actions {
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.tenant-users__modal-header h2,
+.tenant-users__modal-header p,
+.tenant-users__modal-description {
+  margin: 0;
+}
+
+.tenant-users__modal-header h2 {
+  font-size: 1.35rem;
+}
+
+.tenant-users__modal-description {
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+.tenant-users__modal button {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: white;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tenant-users__modal button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.tenant-users__modal button.tenant-users__modal-close {
+  width: 40px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 1.35rem;
+}
+
+.tenant-users__choices {
+  display: grid;
+  gap: 8px;
+}
+
+.tenant-users__modal button.tenant-users__choice {
+  width: 100%;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 13px;
+  border: 1px solid var(--color-border);
+  background: var(--color-background);
+  color: var(--color-text-primary);
+  text-align: left;
+}
+
+.tenant-users__modal button.tenant-users__choice:hover,
+.tenant-users__modal button.tenant-users__choice--selected {
+  border-color: var(--color-primary);
+  background: var(--color-accent-soft);
+}
+
+.tenant-users__choice > span:nth-child(2):not(.tenant-users__choice-check),
+.tenant-users__choice > span:first-child:not(.tenant-users__profile-avatar) {
+  min-width: 0;
+  display: grid;
+  flex: 1;
+  gap: 3px;
+}
+
+.tenant-users__choice small {
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.tenant-users__profile-avatar {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  color: white;
+  font-weight: 800;
+}
+
+.tenant-users__choice-check {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: white;
+}
+
+.tenant-users__modal button.tenant-users__create-profile {
+  justify-self: start;
+  padding-inline: 0;
+  background: transparent;
+  color: var(--color-primary);
+}
+
+.tenant-users__modal-actions {
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+
+.tenant-users__modal-actions > div {
+  gap: 10px;
+}
+
+.tenant-users__modal-actions--end {
+  justify-content: flex-end;
+}
+
+@media (max-width: 900px) {
+  .tenant-users__list li.tenant-users__member {
+    grid-template-columns: minmax(220px, 1fr) minmax(300px, 1.4fr);
+  }
+
+  .tenant-users__member > .tenant-users__row-actions {
+    grid-column: 2;
+    justify-content: flex-end;
+  }
+}
+
 @media (max-width: 720px) {
   .tenant-users {
     padding-inline: 12px;
   }
 
   .tenant-users__invite,
-  .tenant-users__list li {
+  .tenant-users__list li,
+  .tenant-users__list li.tenant-users__member {
     align-items: stretch;
+    display: flex;
     flex-direction: column;
+  }
+
+  .tenant-users__member-settings {
+    grid-template-columns: 1fr;
+  }
+
+  .tenant-users__setting {
+    padding: 10px 0 0;
+    border-top: 1px solid var(--color-border);
+    border-left: 0;
   }
 
   .tenant-users__row-actions {
@@ -640,10 +983,34 @@ onMounted(load)
 
   .tenant-users__invite { display: flex; }
 
-  .tenant-users__row-actions label,
-  .tenant-users__row-actions select,
   .tenant-users__row-actions button {
     flex: 1;
+  }
+
+  .tenant-users__member > .tenant-users__row-actions {
+    justify-content: stretch;
+  }
+
+  .tenant-users__modal {
+    align-items: end;
+    padding: 12px;
+  }
+
+  .tenant-users__modal-panel {
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+    padding: 20px 16px;
+  }
+
+  .tenant-users__modal-actions,
+  .tenant-users__modal-actions > div {
+    align-items: stretch;
+    flex-direction: column-reverse;
+  }
+
+  .tenant-users__modal-actions > div,
+  .tenant-users__modal-actions button {
+    width: 100%;
   }
 }
 </style>

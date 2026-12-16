@@ -134,6 +134,21 @@ export const removeOidcTransaction = (
   removeSafely(storages.persistent, key)
 }
 
+export const clearOidcTransactions = (storages: TransactionStoragePair): void => {
+  for (const storage of [storages.session, storages.persistent]) {
+    const keys: string[] = []
+    try {
+      for (let index = 0; index < storage.length; index += 1) {
+        const key = storage.key(index)
+        if (key?.startsWith(TRANSACTION_KEY_PREFIX)) keys.push(key)
+      }
+    } catch {
+      continue
+    }
+    keys.forEach((key) => removeSafely(storage, key))
+  }
+}
+
 export const pruneOidcTransactions = (
   storages: TransactionStoragePair,
   expectedOrigin: string,

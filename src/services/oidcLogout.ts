@@ -2,7 +2,7 @@ interface EndSessionOptions {
   baseUrl: string
   realm: string
   clientId: string
-  postLogoutRedirectUri: string
+  postLogoutRedirectUri?: string
   idToken: string | null
 }
 
@@ -17,8 +17,10 @@ export const buildEndSessionUrl = ({
     + '/protocol/openid-connect/logout'
   const parameters = new URLSearchParams({
     client_id: clientId,
-    post_logout_redirect_uri: postLogoutRedirectUri,
   })
+  if (postLogoutRedirectUri) {
+    parameters.set('post_logout_redirect_uri', postLogoutRedirectUri)
+  }
   if (idToken) parameters.set('id_token_hint', idToken)
   return `${endpoint}?${parameters.toString()}`
 }

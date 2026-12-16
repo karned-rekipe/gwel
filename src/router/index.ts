@@ -97,7 +97,7 @@ const router = createRouter({
       name: 'invitations',
       component: () => import('../views/InvitationAcceptanceView.vue'),
       meta: {
-        title: 'Invitations',
+        title: 'Invitation',
       },
     },
     {

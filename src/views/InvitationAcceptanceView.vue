@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { refreshAuthentication } from '@/services/auth'
+import { changeAccount, refreshAuthentication } from '@/services/auth'
 import { tenantAccessService } from '@/services/tenantAccessService'
 import type { PendingTenantInvitation } from '@/types/tenantAccess'
 
@@ -36,19 +36,27 @@ const accept = async (invitation: PendingTenantInvitation): Promise<void> => {
   }
 }
 
+const handleChangeAccount = (): void => {
+  void changeAccount()
+}
+
 onMounted(load)
 </script>
 
 <template>
   <main class="invitation-page">
     <section class="invitation-page__card">
-      <p class="invitation-page__eyebrow">Rekipe</p>
-      <h1>Vos invitations</h1>
-      <p>Choisissez le foyer que vous souhaitez rejoindre. Votre mot de passe reste géré exclusivement par Keycloak.</p>
+      <h1>Invitation</h1>
 
       <p v-if="error" class="invitation-page__error" role="alert">{{ error }}</p>
       <p v-if="loading">Recherche des invitations…</p>
-      <p v-else-if="!invitations.length" class="invitation-page__empty">Aucune invitation active pour cette adresse vérifiée.</p>
+      <div v-else-if="!invitations.length" class="invitation-page__empty">
+        <p>Vous n'avez pas d'invitation pour le moment !</p>
+        <p>Vous pouvez vous connecter avec votre adresse e-mail.</p>
+        <button type="button" class="invitation-page__secondary" @click="handleChangeAccount">
+          Changer de compte
+        </button>
+      </div>
       <ul v-else>
         <li v-for="invitation in invitations" :key="invitation.invitation_id">
           <div>
@@ -86,13 +94,6 @@ onMounted(load)
   margin-top: 0;
 }
 
-.invitation-page__eyebrow {
-  color: var(--color-primary);
-  font-weight: 850;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
 .invitation-page__card ul {
   display: grid;
   gap: 12px;
@@ -117,8 +118,18 @@ onMounted(load)
 }
 
 .invitation-page__card li span,
-.invitation-page__empty {
+.invitation-page__empty p {
   color: var(--color-text-secondary);
+}
+
+.invitation-page__empty {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.invitation-page__empty p {
+  margin-bottom: 0;
 }
 
 .invitation-page__card button {
@@ -130,6 +141,16 @@ onMounted(load)
   color: white;
   font: inherit;
   font-weight: 750;
+}
+
+.invitation-page__card .invitation-page__secondary {
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-primary);
+}
+
+.invitation-page__card .invitation-page__secondary:hover {
+  background: var(--color-accent-soft);
 }
 
 .invitation-page__error {

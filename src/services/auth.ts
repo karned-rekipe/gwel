@@ -346,9 +346,8 @@ export const observeRemoteLogout = (onLogout: () => void): (() => void) => {
   return () => window.removeEventListener('storage', listener)
 }
 
-export const logout = async (): Promise<never> => {
+const endSession = async (postLogoutRedirectUri?: string): Promise<never> => {
   const idToken = window.sessionStorage.getItem(ID_TOKEN_STORAGE_KEY)
-  const postLogoutRedirectUri = new URL('/', window.location.origin).toString()
   const endSessionUrl = buildEndSessionUrl({
     baseUrl: appConfig.keycloak.baseUrl,
     realm: appConfig.keycloak.realm,
@@ -363,6 +362,16 @@ export const logout = async (): Promise<never> => {
   } catch {
     // Local logout must still complete when cross-tab storage is unavailable.
   }
-  window.location.replace(appConfig.authDisabled ? postLogoutRedirectUri : endSessionUrl)
+  window.location.replace(
+    appConfig.authDisabled
+      ? postLogoutRedirectUri ?? new URL('/', window.location.origin).toString()
+      : endSessionUrl,
+  )
   return new Promise<never>(() => undefined)
 }
+
+export const logout = async (): Promise<never> => endSession()
+
+export const changeAccount = async (): Promise<never> => (
+  endSession(new URL('/', window.location.origin).toString())
+)

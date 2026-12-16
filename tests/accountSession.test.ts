@@ -73,6 +73,14 @@ test('builds a bounded Keycloak end-session URL', () => {
   assert.equal(url.searchParams.get('id_token_hint'), 'id-token')
   assert.equal(url.searchParams.get('post_logout_redirect_uri'), 'https://rekipe.amazone.lan/')
   assert.equal(url.searchParams.has('refresh_token'), false)
+
+  const loggedOut = new URL(buildEndSessionUrl({
+    baseUrl: 'https://keycloak.amazone.lan/',
+    realm: 'rekipe',
+    clientId: 'gwel',
+    idToken: 'id-token',
+  }))
+  assert.equal(loggedOut.searchParams.has('post_logout_redirect_uri'), false)
 })
 
 test('purges tenant-scoped browser data while preserving unrelated state', () => {

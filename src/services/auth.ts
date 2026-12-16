@@ -6,6 +6,7 @@ import {
   storeOidcTransaction,
   type OidcTransaction,
 } from './oidcTransaction'
+import { createPkceCodeChallenge } from './pkce'
 
 const ACCESS_TOKEN_STORAGE_KEY = 'rekipe.access_token'
 const REFRESH_TOKEN_STORAGE_KEY = 'rekipe.refresh_token'
@@ -47,11 +48,6 @@ const randomValue = (size = 32): string => {
   const bytes = new Uint8Array(size)
   window.crypto.getRandomValues(bytes)
   return toBase64Url(bytes)
-}
-
-const createCodeChallenge = async (verifier: string): Promise<string> => {
-  const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
-  return toBase64Url(new Uint8Array(digest))
 }
 
 const callbackParameterNames = [
@@ -226,7 +222,7 @@ const redirectToLogin = async (): Promise<never> => {
     response_type: 'code',
     scope: 'openid profile email',
     state,
-    code_challenge: await createCodeChallenge(verifier),
+    code_challenge: await createPkceCodeChallenge(verifier, window.crypto.subtle ?? null),
     code_challenge_method: 'S256',
   })
 

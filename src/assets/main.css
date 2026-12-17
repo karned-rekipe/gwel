@@ -1,36 +1,37 @@
 @import './base.css';
 
 :root {
-  --color-primary: #93603d;
-  --color-primary-dark: #70472d;
-  --color-secondary: #f5eadf;
-  --color-secondary-dark: #ead9c8;
+  --color-primary: #254be6;
+  --color-primary-dark: #183ab5;
+  --color-secondary: #e9eeff;
+  --color-secondary-dark: #d3ddff;
   --color-danger: #b94038;
   --color-danger-dark: #92312c;
   --color-success: #347a4a;
 
-  --color-text-primary: #211d1a;
-  --color-text-secondary: #6f6862;
-  --color-text-tertiary: #8e857e;
+  --color-text-primary: #171b32;
+  --color-text-secondary: #51566d;
+  --color-text-tertiary: #6b7086;
 
-  --color-background: #fbf8f1;
-  --color-surface: #fffdf9;
-  --color-surface-muted: #f8f1e8;
-  --color-background-alt: #fffdf9;
-  --color-background-disabled: #f2ece5;
+  --color-background: #fcfbf7;
+  --color-surface: #ffffff;
+  --color-surface-muted: #e9eeff;
+  --color-background-alt: #ffffff;
+  --color-background-disabled: #eff1f7;
 
-  --color-border: #ded2c5;
-  --color-border-hover: #bda58f;
-  --color-focus: #8b5635;
-  --color-accent-soft: #f4e9dc;
-  --color-accent-softer: #faf4ec;
+  --color-border: #d7dce9;
+  --color-border-hover: #929bbd;
+  --color-focus: #254be6;
+  --color-accent-soft: #e9eeff;
+  --color-accent-softer: #f4f6ff;
+  --color-bookmark: #f9de44;
   --color-preparation: #b66a2c;
   --color-preparation-dark: #854619;
   --color-preparation-soft: #fbefe4;
   --color-routine: #39747e;
   --color-routine-dark: #245861;
   --color-routine-soft: #edf5f5;
-  --color-overlay: rgba(48, 34, 24, 0.42);
+  --color-overlay: rgba(23, 27, 50, 0.42);
   --font-editorial: Georgia, 'Times New Roman', serif;
   --page-max-width: 1240px;
   --page-gutter: clamp(14px, 4vw, 48px);
@@ -62,10 +63,10 @@
   --radius-xl: 24px;
   --radius-full: 9999px;
 
-  --shadow-sm: 0 2px 8px rgba(78, 50, 31, 0.055);
-  --shadow-md: 0 12px 30px rgba(78, 50, 31, 0.085);
-  --shadow-lg: 0 22px 54px rgba(78, 50, 31, 0.12);
-  --shadow-xl: 0 30px 72px rgba(48, 34, 24, 0.16);
+  --shadow-sm: 0 2px 8px rgba(23, 27, 50, 0.055);
+  --shadow-md: 0 12px 30px rgba(23, 27, 50, 0.085);
+  --shadow-lg: 0 22px 54px rgba(23, 27, 50, 0.12);
+  --shadow-xl: 0 30px 72px rgba(23, 27, 50, 0.16);
 }
 
 * {

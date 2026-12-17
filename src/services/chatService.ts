@@ -5,6 +5,7 @@ import type {
   ChatEvent,
   ChatSession,
   MutationProposal,
+  OnboardingProgress,
   OnboardingReadiness,
 } from '@/types/chat'
 
@@ -29,6 +30,41 @@ export const chatService = {
     const response = await chatApi.get<OnboardingReadiness>('/v1/onboarding/readiness', {
       headers: await chatHeaders(),
     })
+    return response.data
+  },
+
+  async startOnboarding(): Promise<OnboardingProgress> {
+    const response = await chatApi.post<OnboardingProgress>(
+      '/v1/onboarding/sessions',
+      undefined,
+      { headers: await chatHeaders() },
+    )
+    return response.data
+  },
+
+  async getCurrentOnboarding(): Promise<OnboardingProgress> {
+    const response = await chatApi.get<OnboardingProgress>(
+      '/v1/onboarding/sessions/current',
+      { headers: await chatHeaders() },
+    )
+    return response.data
+  },
+
+  async refreshOnboarding(sessionId: string): Promise<OnboardingProgress> {
+    const response = await chatApi.post<OnboardingProgress>(
+      `/v1/onboarding/sessions/${encodeURIComponent(sessionId)}/refresh`,
+      undefined,
+      { headers: await chatHeaders() },
+    )
+    return response.data
+  },
+
+  async cancelOnboarding(sessionId: string): Promise<OnboardingProgress> {
+    const response = await chatApi.post<OnboardingProgress>(
+      `/v1/onboarding/sessions/${encodeURIComponent(sessionId)}/cancel`,
+      undefined,
+      { headers: await chatHeaders() },
+    )
     return response.data
   },
 

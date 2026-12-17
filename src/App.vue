@@ -4,6 +4,7 @@ import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
 import ChatAssistant from '@/components/organisms/ChatAssistant.vue'
 import AccountMenu from '@/components/organisms/AccountMenu.vue'
+import OnboardingBanner from '@/components/organisms/OnboardingBanner.vue'
 import { getCurrentIdentity, logout, observeRemoteLogout } from '@/services/auth'
 import { useTenantSessionStore } from '@/stores/tenantSessionStore'
 
@@ -175,6 +176,7 @@ watch(
       ></button>
     </header>
 
+    <OnboardingBanner v-if="tenantSession.activeTenantId && tenantSession.isAdmin" />
     <RouterView />
     <ChatAssistant v-if="tenantSession.activeTenantId" />
   </div>

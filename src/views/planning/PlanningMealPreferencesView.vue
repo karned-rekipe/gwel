@@ -18,6 +18,8 @@ const form = reactive({
   mealSlots: 'Déjeuner\nDîner',
   mealSlotTimes: {} as Record<string, string>,
   timezone: 'Europe/Paris',
+  locale: 'fr-FR',
+  unitSystem: 'metric' as 'metric' | 'imperial',
 })
 
 const defaultTimeFor = (code: string): string => ({
@@ -72,6 +74,8 @@ watch(() => store.current, (preferences) => {
     (slot.local_time || defaultTimeFor(slot.code)).slice(0, 5),
   ]))
   form.timezone = preferences.timezone || 'Europe/Paris'
+  form.locale = preferences.locale || 'fr-FR'
+  form.unitSystem = preferences.unit_system || 'metric'
 }, { immediate: true })
 
 const save = async (): Promise<void> => {
@@ -84,6 +88,8 @@ const save = async (): Promise<void> => {
       favorites: store.current.favorites,
       meal_slots: mealSlots.value,
       timezone: form.timezone.trim(),
+      locale: form.locale.trim(),
+      unit_system: form.unitSystem,
     })
     success.value = 'Repas enregistrés.'
   } finally {
@@ -121,6 +127,20 @@ onMounted(() => {
         <label>
           Fuseau horaire IANA du foyer
           <input v-model="form.timezone" type="text" placeholder="Europe/Paris" required />
+        </label>
+        <label>
+          Langue du foyer
+          <select v-model="form.locale">
+            <option value="fr-FR">Français</option>
+            <option value="en-US">English</option>
+          </select>
+        </label>
+        <label>
+          Unités
+          <select v-model="form.unitSystem">
+            <option value="metric">Métriques</option>
+            <option value="imperial">Impériales</option>
+          </select>
         </label>
       </section>
 
@@ -168,7 +188,8 @@ onMounted(() => {
 
 .meal-preferences textarea,
 .meal-preferences__section textarea,
-.meal-preferences input {
+.meal-preferences input,
+.meal-preferences select {
   width: 100%;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);

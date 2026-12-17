@@ -12,6 +12,8 @@ export type ChatSession = {
   uuid: string
   tenant_id: string
   user_id: string
+  kind: 'conversation' | 'onboarding'
+  onboarding_status: OnboardingStatus | null
   title: string
   messages: ChatMessage[]
   created_at: string
@@ -92,4 +94,19 @@ export type OnboardingReadiness = {
   estimated_minutes: number
   evidence: ReadinessEvidence[]
   next_question: string | null
+}
+
+export type OnboardingStatus =
+  | 'not_started'
+  | 'collecting'
+  | 'proposal_ready'
+  | 'applying'
+  | 'blocked'
+  | 'completed'
+  | 'cancelled'
+
+export type OnboardingProgress = {
+  session: ChatSession
+  status: OnboardingStatus
+  readiness: OnboardingReadiness
 }

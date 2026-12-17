@@ -1,5 +1,6 @@
 import type {
   OnboardingReadiness,
+  OnboardingStatus,
   ReadinessEvidence,
   ReadinessLevel,
 } from '@/types/chat'
@@ -29,4 +30,18 @@ export const groupOnboardingEvidence = (
 
 export const onboardingCompletedCount = (readiness: OnboardingReadiness): number => (
   readiness.evidence.filter((item) => item.state === 'complete').length
+)
+
+export const onboardingStatusLabels: Record<OnboardingStatus, string> = {
+  not_started: 'Le parcours peut commencer.',
+  collecting: 'La prochaine étape est prête.',
+  proposal_ready: 'Une proposition attend votre confirmation.',
+  applying: 'La modification confirmée est en cours de vérification.',
+  blocked: 'Un service doit être rétabli avant de poursuivre.',
+  completed: 'Votre foyer est prêt.',
+  cancelled: 'Le parcours a été annulé sans nouvelle modification.',
+}
+
+export const canContinueOnboarding = (status: OnboardingStatus): boolean => (
+  !['applying', 'blocked', 'completed', 'cancelled'].includes(status)
 )

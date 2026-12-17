@@ -4,7 +4,9 @@ import test from 'node:test'
 import type { OnboardingReadiness } from '../src/types/chat.ts'
 import {
   groupOnboardingEvidence,
+  canContinueOnboarding,
   onboardingCompletedCount,
+  onboardingStatusLabels,
 } from '../src/utils/onboarding.ts'
 
 const readiness: OnboardingReadiness = {
@@ -51,4 +53,14 @@ test('onboarding evidence stays grouped by product priority', () => {
   assert.deepEqual(groups.map((group) => group.level), ['required', 'recommended'])
   assert.equal(groups[0]?.items.length, 2)
   assert.equal(onboardingCompletedCount(readiness), 1)
+})
+
+test('onboarding state exposes explicit resume and terminal actions', () => {
+  assert.equal(canContinueOnboarding('collecting'), true)
+  assert.equal(canContinueOnboarding('proposal_ready'), true)
+  assert.equal(canContinueOnboarding('blocked'), false)
+  assert.equal(canContinueOnboarding('applying'), false)
+  assert.equal(canContinueOnboarding('completed'), false)
+  assert.equal(canContinueOnboarding('cancelled'), false)
+  assert.match(onboardingStatusLabels.cancelled, /annulé/)
 })

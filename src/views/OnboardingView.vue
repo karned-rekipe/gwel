@@ -2,25 +2,34 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import AppButton from '@/components/atoms/AppButton.vue'
 import { chatService } from '@/services/chatService'
-import type { OnboardingReadiness } from '@/types/chat'
+import type { OnboardingProgress } from '@/types/chat'
 import {
+  canContinueOnboarding,
   groupOnboardingEvidence,
   onboardingCompletedCount,
   onboardingLevelLabels,
+  onboardingStatusLabels,
 } from '@/utils/onboarding'
 
-const readiness = ref<OnboardingReadiness | null>(null)
+const progress = ref<OnboardingProgress | null>(null)
 const loading = ref(true)
 const error = ref('')
 
+const readiness = computed(() => progress.value?.readiness ?? null)
 const groups = computed(() => readiness.value ? groupOnboardingEvidence(readiness.value) : [])
 const completed = computed(() => readiness.value ? onboardingCompletedCount(readiness.value) : 0)
+const canContinue = computed(() => (
+  progress.value ? canContinueOnboarding(progress.value.status) : false
+))
+const statusMessage = computed(() => (
+  progress.value ? onboardingStatusLabels[progress.value.status] : ''
+))
 
 const load = async (): Promise<void> => {
   loading.value = true
   error.value = ''
   try {
-    readiness.value = await chatService.getOnboardingReadiness()
+    progress.value = await chatService.startOnboarding()
   } catch {
     error.value = 'La vérification de votre foyer est momentanément indisponible.'
   } finally {
@@ -28,19 +37,47 @@ const load = async (): Promise<void> => {
   }
 }
 
+const refresh = async (): Promise<void> => {
+  if (!progress.value) {
+    await load()
+    return
+  }
+  try {
+    progress.value = await chatService.refreshOnboarding(progress.value.session.uuid)
+    error.value = ''
+  } catch {
+    error.value = 'La vérification de votre foyer est momentanément indisponible.'
+  }
+}
+
 const start = (): void => {
+  if (!progress.value || !canContinue.value) return
   window.dispatchEvent(new CustomEvent('rekipe:start-onboarding', {
     detail: {
+      sessionId: progress.value.session.uuid,
       prompt: 'Reprends la configuration de mon foyer. Vérifie ce qui est déjà prêt et pose-moi uniquement la prochaine question utile.',
     },
   }))
 }
 
+const cancel = async (): Promise<void> => {
+  if (!progress.value) return
+  loading.value = true
+  error.value = ''
+  try {
+    progress.value = await chatService.cancelOnboarding(progress.value.session.uuid)
+  } catch {
+    error.value = 'Le parcours n’a pas pu être annulé. Aucune donnée n’a été modifiée.'
+  } finally {
+    loading.value = false
+  }
+}
+
 onMounted(() => {
   void load()
-  window.addEventListener('rekipe:onboarding-refresh', load)
+  window.addEventListener('rekipe:onboarding-refresh', refresh)
 })
-onBeforeUnmount(() => window.removeEventListener('rekipe:onboarding-refresh', load))
+onBeforeUnmount(() => window.removeEventListener('rekipe:onboarding-refresh', refresh))
 </script>
 
 <template>
@@ -52,6 +89,9 @@ onBeforeUnmount(() => window.removeEventListener('rekipe:onboarding-refresh', lo
         Il reste environ {{ readiness.estimated_minutes }} minutes. Vous pourrez reprendre plus tard.
       </span>
       <span v-else-if="readiness?.ready">Votre foyer est prêt.</span>
+      <strong v-if="progress" class="onboarding-page__workflow-status" aria-live="polite">
+        {{ statusMessage }}
+      </strong>
     </header>
 
     <p v-if="loading" class="onboarding-page__status">Vérification en cours…</p>
@@ -89,11 +129,40 @@ onBeforeUnmount(() => window.removeEventListener('rekipe:onboarding-refresh', lo
       </section>
 
       <footer class="onboarding-page__actions">
-        <AppButton v-if="!readiness.ready" type="button" @click="start">
+        <AppButton v-if="canContinue" type="button" @click="start">
           Continuer avec l’assistant
         </AppButton>
-        <RouterLink v-else to="/recipes">Voir mes recettes</RouterLink>
+        <AppButton
+          v-else-if="progress?.status === 'blocked'"
+          type="button"
+          @click="refresh"
+        >
+          Réessayer la vérification
+        </AppButton>
+        <AppButton
+          v-else-if="progress?.status === 'cancelled'"
+          type="button"
+          @click="load"
+        >
+          Recommencer
+        </AppButton>
+        <AppButton
+          v-else-if="progress?.status === 'applying'"
+          type="button"
+          disabled
+        >
+          Vérification en cours…
+        </AppButton>
+        <RouterLink v-else-if="readiness.ready" to="/recipes">Voir mes recettes</RouterLink>
         <RouterLink to="/">Plus tard</RouterLink>
+        <button
+          v-if="!readiness.ready && progress?.status !== 'cancelled'"
+          type="button"
+          class="onboarding-page__cancel"
+          @click="cancel"
+        >
+          Annuler le parcours
+        </button>
       </footer>
     </template>
   </main>
@@ -105,6 +174,7 @@ onBeforeUnmount(() => window.removeEventListener('rekipe:onboarding-refresh', lo
 .onboarding-page__hero p { margin: 0 0 8px; color: var(--color-primary-dark); font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
 .onboarding-page__hero h1 { margin: 0 0 10px; color: var(--color-text-primary); font-size: clamp(2.2rem, 7vw, 4.2rem); line-height: .96; letter-spacing: -.055em; }
 .onboarding-page__hero span, .onboarding-page__status { color: var(--color-text-secondary); }
+.onboarding-page__workflow-status { display: block; margin-top: 8px; color: var(--color-primary-dark); }
 .onboarding-page__summary { display: flex; align-items: baseline; gap: 8px; margin-bottom: 28px; }
 .onboarding-page__summary strong { font-size: 1.5rem; color: var(--color-primary-dark); }
 .onboarding-page__summary span { color: var(--color-text-secondary); }
@@ -120,6 +190,7 @@ onBeforeUnmount(() => window.removeEventListener('rekipe:onboarding-refresh', lo
 .onboarding-page__group small { color: var(--color-text-secondary); }
 .onboarding-page__actions { display: flex; align-items: center; gap: 18px; margin-top: 34px; }
 .onboarding-page__actions a { color: var(--color-primary-dark); font-weight: 700; }
+.onboarding-page__cancel { border: 0; background: transparent; color: var(--color-danger); font: inherit; font-weight: 700; cursor: pointer; }
 .onboarding-page__notice { padding: 20px; border: 1px solid var(--color-danger); border-radius: var(--radius-lg); }
 
 @media (max-width: 640px) {

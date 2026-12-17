@@ -155,10 +155,34 @@ const handleStartOnboarding = async (event: Event): Promise<void> => {
   const prompt = event instanceof CustomEvent && typeof event.detail?.prompt === 'string'
     ? event.detail.prompt
     : 'Reprends la configuration de mon foyer.'
-  await open()
+  const requestedSessionId = event instanceof CustomEvent && typeof event.detail?.sessionId === 'string'
+    ? event.detail.sessionId
+    : null
   if (isBusy.value) return
-  draft.value = prompt
-  await send()
+  isOpen.value = true
+  state.value = 'initializing'
+  errorMessage.value = ''
+  progress.value = 'Reprise de votre configuration…'
+  try {
+    const restored = requestedSessionId
+      ? await chatService.getSession(requestedSessionId)
+      : (await chatService.startOnboarding()).session
+    session.value = restored
+    messages.value = [...restored.messages]
+    activeProposal.value = null
+    pendingAssistantId.value = null
+    window.localStorage.setItem(storageKey, restored.uuid)
+    await restoreProposal()
+    state.value = 'idle'
+    draft.value = prompt
+    await send()
+  } catch (error) {
+    state.value = 'error'
+    errorMessage.value = error instanceof Error
+      ? chatUserFacingMessage(error.message)
+      : 'Le parcours de configuration est indisponible'
+  }
+  await focusComposer()
 }
 
 const temporaryMessage = (role: 'user' | 'assistant', content: string): ChatMessage => ({

@@ -1,44 +1,22 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
-import PlanningSettingsModal, {
-  type PlanningSettingsSection,
-} from '@/components/planning/PlanningSettingsModal.vue'
 import ChatAssistant from '@/components/organisms/ChatAssistant.vue'
 import AccountMenu from '@/components/organisms/AccountMenu.vue'
-import { changeAccount, getCurrentIdentity, logout, observeRemoteLogout } from '@/services/auth'
+import { getCurrentIdentity, logout, observeRemoteLogout } from '@/services/auth'
 import { useTenantSessionStore } from '@/stores/tenantSessionStore'
 
 const route = useRoute()
-const router = useRouter()
 const queryClient = useQueryClient()
 const tenantSession = useTenantSessionStore()
 const accountIdentity = getCurrentIdentity()
 const isMenuOpen = ref(false)
-const planningSettingsSections: PlanningSettingsSection[] = ['hub', 'people', 'vacations', 'attendance', 'meals']
-
-const isPlanningRoute = computed(() => String(route.name).startsWith('planning-'))
-const settingsLabel = computed(() => (isPlanningRoute.value ? 'Configuration planning' : 'Réglages'))
-const planningSettingsSection = computed<PlanningSettingsSection | null>(() => {
-  const value = String(route.query.settings ?? '')
-  return isPlanningRoute.value && planningSettingsSections.includes(value as PlanningSettingsSection)
-    ? value as PlanningSettingsSection
-    : null
-})
 const isSettingsRoute = computed(() => (
-  isPlanningRoute.value
-    ? planningSettingsSection.value !== null
-    : String(route.name).startsWith('settings-')
-      || ['ingredient-settings', 'tags-home', 'tags-detail'].includes(String(route.name))
+  String(route.name).startsWith('settings-')
+  || String(route.name).startsWith('planning-settings-')
+  || ['ingredient-settings', 'ingredients-home', 'ingredients-detail', 'equipment-home', 'equipment-detail', 'tags-home', 'tags-detail'].includes(String(route.name))
 ))
-
-const setPlanningSettingsSection = (section: PlanningSettingsSection | null): void => {
-  const query = { ...route.query }
-  if (section) query.settings = section
-  else delete query.settings
-  void router.push({ query })
-}
 
 const closeMenu = (): void => {
   isMenuOpen.value = false
@@ -64,11 +42,6 @@ const purgeUserState = (): void => {
 const handleLogout = (): void => {
   purgeUserState()
   void logout()
-}
-
-const handleChangeAccount = (): void => {
-  purgeUserState()
-  void changeAccount()
 }
 
 let stopLogoutObservation: (() => void) | null = null
@@ -146,30 +119,6 @@ watch(
             Planning
           </RouterLink>
           <RouterLink
-            to="/planning/preparations"
-            class="app-shell__link"
-            active-class="app-shell__link--active"
-            @click="closeMenu"
-          >
-            À préparer
-          </RouterLink>
-          <RouterLink
-            to="/ingredients"
-            class="app-shell__link"
-            active-class="app-shell__link--active"
-            @click="closeMenu"
-          >
-            Ingrédients
-          </RouterLink>
-          <RouterLink
-            to="/equipment"
-            class="app-shell__link"
-            active-class="app-shell__link--active"
-            @click="closeMenu"
-          >
-            Équipements
-          </RouterLink>
-          <RouterLink
             to="/shopping"
             class="app-shell__link"
             active-class="app-shell__link--active"
@@ -199,22 +148,12 @@ watch(
               </option>
             </select>
           </label>
-          <button
-            v-if="tenantSession.activeTenantId && isPlanningRoute"
-            type="button"
-            :class="['app-shell__icon-link', { 'app-shell__icon-link--active': isSettingsRoute }]"
-            :aria-label="settingsLabel"
-            :title="settingsLabel"
-            @click="setPlanningSettingsSection('hub')"
-          >
-            <span aria-hidden="true">⚙</span>
-          </button>
           <RouterLink
-            v-else-if="tenantSession.activeTenantId"
+            v-if="tenantSession.activeTenantId"
             :to="{ name: 'settings-home' }"
             :class="['app-shell__icon-link', { 'app-shell__icon-link--active': isSettingsRoute }]"
-            :aria-label="settingsLabel"
-            :title="settingsLabel"
+            aria-label="Configuration"
+            title="Configuration"
           >
             <span aria-hidden="true">⚙</span>
           </RouterLink>
@@ -223,7 +162,6 @@ watch(
             :identity="accountIdentity"
             :tenant-name="tenantSession.activeTenant?.name ?? null"
             :roles="tenantSession.activeTenant?.roles ?? []"
-            @change-account="handleChangeAccount"
             @logout="handleLogout"
           />
         </div>
@@ -238,12 +176,6 @@ watch(
     </header>
 
     <RouterView />
-    <PlanningSettingsModal
-      v-if="tenantSession.activeTenantId && planningSettingsSection"
-      :section="planningSettingsSection"
-      @close="setPlanningSettingsSection(null)"
-      @navigate="setPlanningSettingsSection"
-    />
     <ChatAssistant v-if="tenantSession.activeTenantId" />
   </div>
 </template>

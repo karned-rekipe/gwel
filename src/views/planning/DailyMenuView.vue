@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import HouseholdMemberAvatarStack from '@/components/planning/HouseholdMemberAvatarStack.vue'
 import MealSlotCell from '@/components/planning/MealSlotCell.vue'
 import PlanningMembersRequired from '@/components/planning/PlanningMembersRequired.vue'
@@ -13,7 +13,7 @@ import {
 } from '@/components/planning/preparationTaskPlacement'
 import { membersForIds } from '@/components/planning/memberDisplay'
 import ResourceLayerDock from '@/components/resources/ResourceLayerDock.vue'
-import type { MealCalendarParams } from '@/services/mealPlannerService'
+import { mealPlannerService, type MealCalendarParams } from '@/services/mealPlannerService'
 import { useHouseholdMembersStore } from '@/stores/householdMembersStore'
 import { useIngredientCatalogStore } from '@/stores/ingredientCatalogStore'
 import { useMealPlanStore } from '@/stores/mealPlanStore'
@@ -46,6 +46,7 @@ const preferencesStore = useTenantPreferencesStore()
 const actionError = ref<string | null>(null)
 const membersLoaded = ref(false)
 const ready = ref(false)
+const pendingPreparationCount = ref(0)
 const layers = ref<ResourceLayersState>(createResourceLayersState())
 const preparationContexts = ref<Record<string, MealPreparationOpenRequest>>({})
 const today = isoDateFromDate(new Date())
@@ -139,9 +140,18 @@ const loadCalendar = async (): Promise<void> => {
   await store.fetchCalendar(calendarParams.value)
 }
 
+const loadPreparationCount = async (): Promise<void> => {
+  try {
+    pendingPreparationCount.value = (await mealPlannerService.listPreparationTasks({ status: 'todo' })).length
+  } catch {
+    pendingPreparationCount.value = 0
+  }
+}
+
 watch(() => store.planningRevision, () => {
   if (membersLoaded.value && membersStore.members.length && !membersStore.error) {
     void loadCalendar()
+    void loadPreparationCount()
   }
 })
 
@@ -231,7 +241,7 @@ onMounted(async () => {
     return
   }
 
-  await Promise.all([loadCalendar(), preferencesStore.fetchPreferences()])
+  await Promise.all([loadCalendar(), loadPreparationCount(), preferencesStore.fetchPreferences()])
   ingredientCatalog.warmup()
   recipeCatalog.warmup()
   ready.value = true
@@ -262,9 +272,23 @@ onMounted(async () => {
           J−1
         </button>
 
-        <div>
+        <div class="daily-menu-page__date">
           <span v-if="isToday">Aujourd’hui</span>
           <h1>{{ selectedDayLabel }}</h1>
+          <RouterLink
+            :to="{ name: 'planning-preparations' }"
+            class="daily-menu-page__preparations"
+            :aria-label="`${pendingPreparationCount} préparation${pendingPreparationCount > 1 ? 's' : ''} à faire`"
+            title="Voir les préparations"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+              <path d="M10 21h4" />
+            </svg>
+            <span v-if="pendingPreparationCount" class="daily-menu-page__preparations-count">
+              {{ pendingPreparationCount > 99 ? '99+' : pendingPreparationCount }}
+            </span>
+          </RouterLink>
         </div>
 
         <button
@@ -364,8 +388,10 @@ onMounted(async () => {
   margin-bottom: 20px;
 }
 
-.daily-menu-page__navigation > div {
+.daily-menu-page__date {
+  position: relative;
   min-width: 0;
+  padding-inline: 52px;
   text-align: center;
 }
 
@@ -381,7 +407,7 @@ onMounted(async () => {
   white-space: nowrap;
 }
 
-.daily-menu-page__navigation > div > span {
+.daily-menu-page__date > span:not(.daily-menu-page__preparations-count) {
   display: block;
   margin-bottom: 1px;
   color: var(--color-primary-dark);
@@ -389,6 +415,61 @@ onMounted(async () => {
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.daily-menu-page__preparations {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--color-preparation) 38%, var(--color-border));
+  border-radius: var(--radius-full);
+  background: var(--color-preparation-soft);
+  color: var(--color-preparation);
+  transform: translateY(-50%);
+}
+
+.daily-menu-page__preparations:hover,
+.daily-menu-page__preparations:focus-visible {
+  color: var(--color-preparation);
+  box-shadow: var(--shadow-sm);
+  text-decoration: none;
+}
+
+.daily-menu-page__preparations:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.daily-menu-page__preparations svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.daily-menu-page__preparations-count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding-inline: 5px;
+  border: 2px solid var(--color-background);
+  border-radius: var(--radius-full);
+  background: var(--color-danger);
+  color: white;
+  font-size: 0.62rem;
+  font-weight: 850;
+  line-height: 1;
 }
 
 .daily-menu-page__navigation button {
@@ -499,6 +580,13 @@ onMounted(async () => {
 
   .daily-menu-page__navigation h1 {
     font-size: 1.1rem;
+  }
+
+  .daily-menu-page__date { padding-inline: 38px; }
+  .daily-menu-page__preparations {
+    right: -3px;
+    width: 36px;
+    height: 36px;
   }
 
   .daily-menu-page__meal {

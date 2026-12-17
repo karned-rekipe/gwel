@@ -20,10 +20,11 @@ test('previews generated preparation tasks before confirming a recipe occurrence
 })
 
 test('exposes a responsive preparation timeline with provenance and reversible overrides', async () => {
-  const [view, summary, app, router] = await Promise.all([
+  const [view, summary, app, daily, router] = await Promise.all([
     source('../src/views/planning/PreparationTasksView.vue'),
     source('../src/components/planning/PreparationTaskSummary.vue'),
     source('../src/App.vue'),
+    source('../src/views/planning/DailyMenuView.vue'),
     source('../src/router/index.ts'),
   ])
 
@@ -35,8 +36,16 @@ test('exposes a responsive preparation timeline with provenance and reversible o
   assert.doesNotMatch(view, /targetSummary/)
   assert.match(view, /revert_to_calculated: true/)
   assert.match(view, /task\.meal_plan_uuid === updated\.meal_plan_uuid/)
+  assert.match(view, /formatWarningMessage/)
+  assert.match(view, /weekday: 'long'/)
+  assert.match(view, /month: 'long'/)
+  assert.doesNotMatch(view, /Planning de préparation/)
+  assert.doesNotMatch(view, /Les échéances sont affichées/)
+  assert.doesNotMatch(view, /Voir le planning/)
   assert.match(view, /@media \(max-width: 640px\)/)
-  assert.match(app, /to="\/planning\/preparations"/)
+  assert.doesNotMatch(app, /to="\/planning\/preparations"/)
+  assert.match(daily, /name: 'planning-preparations'/)
+  assert.match(daily, /pendingPreparationCount/)
   assert.match(router, /name: 'planning-preparations'/)
 })
 

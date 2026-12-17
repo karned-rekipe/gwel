@@ -73,6 +73,11 @@ const warningsFor = (task: PreparationTask): PreparationPlanningWarning[] => war
 
 const formatDateTime = (value: string): string => dateTimeFormatter.value.format(new Date(value))
 
+const formatWarningMessage = (message: string): string => message.replace(
+  /\b(\d{4}-\d{2}-\d{2})\b/g,
+  (value) => dateFormatter.value.format(new Date(`${value}T12:00:00Z`)),
+)
+
 const toDateTimeLocal = (value: string): string => {
   return zonedDateTimeLocalFromIso(value, timezone.value)
 }
@@ -146,12 +151,7 @@ onMounted(load)
 <template>
   <main class="preparation-page">
     <header class="preparation-page__header">
-      <div>
-        <p>Planning de préparation</p>
-        <h1>À préparer</h1>
-        <span>Les échéances sont affichées dans le fuseau {{ timezone }}.</span>
-      </div>
-      <RouterLink to="/planning" class="preparation-page__back">Voir le planning</RouterLink>
+      <h1>À préparer</h1>
     </header>
 
     <p v-if="error" class="preparation-page__error" role="alert">{{ error }}</p>
@@ -198,7 +198,7 @@ onMounted(load)
 
             <div v-if="warningsFor(task).length" class="preparation-task__warnings">
               <p v-for="warning in warningsFor(task)" :key="`${warning.code}-${warning.source_constraint_key}`">
-                {{ warning.message }}
+                {{ formatWarningMessage(warning.message) }}
               </p>
             </div>
 
@@ -244,49 +244,17 @@ onMounted(load)
 }
 
 .preparation-page__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
   margin-bottom: 32px;
 }
 
-.preparation-page__header div {
-  display: grid;
-  gap: 5px;
-}
-
-.preparation-page__header p,
-.preparation-page__header h1,
-.preparation-page__header span {
-  margin: 0;
-}
-
-.preparation-page__header p {
-  color: var(--color-primary-dark);
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
 .preparation-page__header h1 {
+  margin: 0;
   font-size: clamp(2rem, 5vw, 3.2rem);
   letter-spacing: -0.045em;
 }
 
-.preparation-page__header span,
 .preparation-task small {
   color: var(--color-text-secondary);
-}
-
-.preparation-page__back {
-  flex: 0 0 auto;
-  padding: 10px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  text-decoration: none;
 }
 
 .preparation-page__error,
@@ -460,14 +428,6 @@ onMounted(load)
   .preparation-page {
     width: min(100% - 20px, 980px);
     padding-top: 20px;
-  }
-
-  .preparation-page__header {
-    display: grid;
-  }
-
-  .preparation-page__back {
-    width: fit-content;
   }
 
   .preparation-task {

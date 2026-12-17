@@ -31,16 +31,23 @@ test('keeps generated occurrences visual and free of inline actions', async () =
   assert.doesNotMatch(cell, />\s*Récurrence\s*</)
 })
 
-test('manages routines from each household member card', async () => {
+test('manages routines from the dedicated habits settings page', async () => {
+  const habits = await readFile(new URL('../src/views/planning/PlanningHabitsView.vue', import.meta.url), 'utf8')
   const people = await readFile(new URL('../src/views/planning/PlanningPeopleView.vue', import.meta.url), 'utf8')
-  const memberCard = await readFile(new URL('../src/components/planning/HouseholdMemberCard.vue', import.meta.url), 'utf8')
   const panel = await readFile(new URL('../src/components/planning/MemberMealRoutinePanel.vue', import.meta.url), 'utf8')
 
-  assert.match(people, /v-if="routineMember"/)
-  assert.match(people, /const serial = \+\+routineOpenSerial/)
-  assert.match(people, /serial !== routineOpenSerial/)
-  assert.match(people, /:key="routineMember\.uuid"/)
-  assert.match(memberCard, /emit\('routines', member\)/)
+  assert.match(habits, /v-if="selectedMember"/)
+  assert.match(habits, /:key="selectedMember\.uuid"/)
+  assert.match(habits, /Configurer les habitudes de/)
+  assert.match(habits, /await Promise\.all/)
+  assert.match(habits, /member\.member_type === 'resident'/)
+  assert.match(habits, /member\.member_type === 'recurring_guest'/)
+  assert.match(habits, /title: 'Membres du foyer'/)
+  assert.match(habits, /title: 'Invités réguliers'/)
+  assert.match(habits, /v-for="group in memberGroups"/)
+  assert.match(habits, /v-for="member in group\.members"/)
+  assert.doesNotMatch(people, /MemberMealRoutinePanel/)
+  assert.doesNotMatch(people, /Gérer les habitudes/)
   assert.match(panel, /role="dialog"/)
   assert.match(panel, /<RecipePicker/)
   assert.match(panel, /<IngredientPicker/)
@@ -78,7 +85,7 @@ test('keeps routine mutations ordered and refreshes the active planning view', a
     readFile(new URL('../src/stores/mealPlanStore.ts', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/planning/MemberMealRoutinePanel.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/services/memberMealRoutineService.ts', import.meta.url), 'utf8'),
-    readFile(new URL('../src/views/planning/PlanningPeopleView.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/views/planning/PlanningHabitsView.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/views/planning/PlanningListView.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/views/planning/DailyMenuView.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/views/planning/PlanningDetailView.vue', import.meta.url), 'utf8'),
@@ -103,7 +110,7 @@ test('keeps routine mutations ordered and refreshes the active planning view', a
   assert.match(panel, /focusAfterMutation/)
   assert.match(panel, /busyRoutineUuid === routine\.uuid/)
   assert.match(service, /current\.payload\.slot_code !== occurrenceSlotCode/)
-  assert.match(people, /await preferencesStore\.fetchPreferences\(\)/)
+  assert.match(people, /preferencesStore\.fetchPreferences\(\)/)
   for (const view of [list, daily, detail]) {
     assert.match(view, /watch\(\(\) => store\.planningRevision/)
   }

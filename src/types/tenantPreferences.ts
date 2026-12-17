@@ -21,6 +21,8 @@ export interface TenantPreferences {
   favorites: TenantPreferenceFavorites
   meal_slots: MealSlotDefinition[]
   timezone?: string
+  locale?: string
+  unit_system?: 'metric' | 'imperial'
 }
 
 export interface TenantPreferencesUpdate {
@@ -28,4 +30,6 @@ export interface TenantPreferencesUpdate {
   favorites: TenantPreferenceFavorites
   meal_slots: MealSlotDefinition[]
   timezone: string
+  locale: string
+  unit_system: 'metric' | 'imperial'
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useQueryClient } from '@tanstack/vue-query'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import AppButton from '@/components/atoms/AppButton.vue'
 import { appConfig } from '@/config/env'
 import { getActiveTenantId } from '@/services/tenantContext'
@@ -11,6 +12,7 @@ import { useRecipeCatalogStore } from '@/stores/recipeCatalogStore'
 import type { ChatEvent, ChatMessage, ChatSession, MutationProposal } from '@/types/chat'
 import { appliedPlanningPatchFrom } from '@/utils/chatPlanningPatch'
 import {
+  createdRecipeUuid,
   recipeCreationMessage,
   shouldRefreshRecipeCatalog,
 } from '@/utils/chatRecipeCreation'
@@ -28,6 +30,8 @@ const storageKey = `rekipe.chat.session.${getActiveTenantId() ?? appConfig.tenan
 const mealPlanStore = useMealPlanStore()
 const recipeCatalog = useRecipeCatalogStore()
 const queryClient = useQueryClient()
+const route = useRoute()
+const router = useRouter()
 const isOpen = ref(false)
 const state = ref<UiState>('idle')
 const session = ref<ChatSession | null>(null)
@@ -147,6 +151,16 @@ const handleKeydown = (event: KeyboardEvent): void => {
   if (event.key === 'Escape' && isOpen.value) close()
 }
 
+const handleStartOnboarding = async (event: Event): Promise<void> => {
+  const prompt = event instanceof CustomEvent && typeof event.detail?.prompt === 'string'
+    ? event.detail.prompt
+    : 'Reprends la configuration de mon foyer.'
+  await open()
+  if (isBusy.value) return
+  draft.value = prompt
+  await send()
+}
+
 const temporaryMessage = (role: 'user' | 'assistant', content: string): ChatMessage => ({
   uuid: `local-${createClientUuid()}`,
   role,
@@ -177,6 +191,9 @@ const refreshAppliedDomain = (proposal: MutationProposal): void => {
       )
     }
     mealPlanStore.notifyPlanningChanged()
+  }
+  if (proposal.status === 'applied') {
+    window.dispatchEvent(new Event('rekipe:onboarding-refresh'))
   }
 }
 
@@ -375,6 +392,10 @@ const confirmProposal = async (appendReply = true): Promise<void> => {
     const appliedProposal = await chatService.confirmProposal(proposal)
     refreshAppliedDomain(appliedProposal)
     messages.value.push(temporaryMessage('assistant', actionSuccessMessage(appliedProposal)))
+    const recipeUuid = createdRecipeUuid(appliedProposal)
+    if (route.name === 'onboarding' && recipeUuid) {
+      await router.push({ name: 'recipes-detail', params: { id: recipeUuid } })
+    }
     activeProposal.value = null
     progress.value = 'Action terminée'
     state.value = 'idle'
@@ -420,10 +441,14 @@ const cancelProposal = async (appendReply = true): Promise<void> => {
   await focusComposer()
 }
 
-onMounted(() => window.addEventListener('keydown', handleKeydown))
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+  window.addEventListener('rekipe:start-onboarding', handleStartOnboarding)
+})
 onBeforeUnmount(() => {
   streamController?.abort()
   window.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('rekipe:start-onboarding', handleStartOnboarding)
 })
 </script>
 

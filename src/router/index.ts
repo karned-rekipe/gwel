@@ -93,6 +93,15 @@ const router = createRouter({
       },
     },
     {
+      path: '/onboarding',
+      name: 'onboarding',
+      component: () => import('../views/OnboardingView.vue'),
+      meta: {
+        title: 'Bienvenue',
+        requiresTenantAdmin: true,
+      },
+    },
+    {
       path: '/invitations',
       name: 'invitations',
       component: () => import('../views/InvitationAcceptanceView.vue'),

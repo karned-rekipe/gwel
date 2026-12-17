@@ -72,3 +72,24 @@ export type ChatEvent = {
   request_id: string
   data: Record<string, unknown>
 }
+
+export type ReadinessLevel = 'required' | 'recommended' | 'optional' | 'deferred'
+export type ReadinessState = 'complete' | 'missing' | 'unavailable'
+
+export type ReadinessEvidence = {
+  key: string
+  level: ReadinessLevel
+  state: ReadinessState
+  owner: string
+  read_tool: string
+  correction_tools: string[]
+  message: string
+  details: Record<string, unknown>
+}
+
+export type OnboardingReadiness = {
+  ready: boolean
+  estimated_minutes: number
+  evidence: ReadinessEvidence[]
+  next_question: string | null
+}

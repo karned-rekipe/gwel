@@ -18,6 +18,7 @@
     {"path": "/equipment", "access": "authenticated-ui"},
     {"path": "/equipment/:id", "access": "authenticated-ui"},
     {"path": "/settings", "access": "authenticated-ui"},
+    {"path": "/onboarding", "access": "tenant-admin-ui"},
     {"path": "/invitations", "access": "verified-identity-ui"},
     {"path": "/tenants", "access": "verified-identity-ui"},
     {"path": "/settings/users", "access": "tenant-admin-ui"},

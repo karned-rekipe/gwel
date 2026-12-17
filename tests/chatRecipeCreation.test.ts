@@ -3,6 +3,7 @@ import test from 'node:test'
 
 import type { MutationProposal } from '../src/types/chat.ts'
 import {
+  createdRecipeUuid,
   recipeCreationMessage,
   shouldRefreshRecipeCatalog,
 } from '../src/utils/chatRecipeCreation.ts'
@@ -46,6 +47,21 @@ test('describes a successful AI recipe creation and refreshes the catalogue', ()
     'C’est fait : « Tarte tatin » a été créée avec l’IA et ajoutée à vos recettes.',
   )
   assert.equal(shouldRefreshRecipeCatalog(created), true)
+  assert.equal(createdRecipeUuid(created), 'recipe-1')
+})
+
+test('opens a directly created onboarding recipe without an AI qualifier', () => {
+  const created = proposal({
+    tool: { name: 'recipe_create_recipe', arguments: {} },
+    result: { recipe_uuid: 'recipe-demo', name: 'Recette de démonstration' },
+  })
+
+  assert.equal(
+    recipeCreationMessage(created),
+    'C’est fait : « Recette de démonstration » a été créée et ajoutée à vos recettes.',
+  )
+  assert.equal(createdRecipeUuid(created), 'recipe-demo')
+  assert.equal(shouldRefreshRecipeCatalog(created), true)
 })
 
 test('explains a duplicate in plain language without refreshing the catalogue', () => {
@@ -67,6 +83,7 @@ test('explains a duplicate in plain language without refreshing the catalogue', 
 
 test('ignores pending and unrelated proposals', () => {
   assert.equal(recipeCreationMessage(proposal({ status: 'pending' })), null)
+  assert.equal(createdRecipeUuid(proposal({ status: 'pending' })), null)
   assert.equal(shouldRefreshRecipeCatalog(proposal({ status: 'pending' })), false)
   assert.equal(recipeCreationMessage(proposal({
     tool: { name: 'recipe_patch_recipe', arguments: {} },

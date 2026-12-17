@@ -1,7 +1,12 @@
 import { appConfig } from '@/config/env'
 import { consumeChatSse } from '@/services/chatSse'
 import { ApiClientError, buildAuthorizedHeaders, createHttpClient } from '@/services/http'
-import type { ChatEvent, ChatSession, MutationProposal } from '@/types/chat'
+import type {
+  ChatEvent,
+  ChatSession,
+  MutationProposal,
+  OnboardingReadiness,
+} from '@/types/chat'
 
 const baseUrl = appConfig.services.chatAgentApiBaseUrl.replace(/\/$/, '')
 const chatApi = createHttpClient(baseUrl, 300_000)
@@ -20,6 +25,13 @@ const readError = async (response: Response): Promise<string> => {
 }
 
 export const chatService = {
+  async getOnboardingReadiness(): Promise<OnboardingReadiness> {
+    const response = await chatApi.get<OnboardingReadiness>('/v1/onboarding/readiness', {
+      headers: await chatHeaders(),
+    })
+    return response.data
+  },
+
   async createSession(): Promise<ChatSession> {
     const response = await chatApi.post<ChatSession>('/v1/chat/sessions', undefined, {
       headers: await chatHeaders(),

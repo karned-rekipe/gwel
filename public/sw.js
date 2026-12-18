@@ -1,11 +1,12 @@
-const CACHE_NAME = 'rekipe-shell-v1'
+const CACHE_NAME = 'rekipe-shell-v2'
 const APP_SHELL = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/icons/rekipe-192.png',
-  '/icons/rekipe-512.png',
-  '/apple-touch-icon.png',
+  '/icons/karned-192.png',
+  '/icons/karned-512.png',
+  '/icons/karned-maskable-512.png',
+  '/apple-touch-icon-karned.png',
 ]
 
 const isCacheableResponse = (response) => (

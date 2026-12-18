@@ -253,8 +253,8 @@ const generate = (): void => {
 
 <style scoped>
 .ingredient-detail-panel {
-  --ingredient-accent: #476a55;
-  --ingredient-accent-soft: #edf4ef;
+  --ingredient-accent: var(--color-primary);
+  --ingredient-accent-soft: var(--color-accent-soft);
   width: min(1280px, 100%);
   margin: 0 auto;
   padding: clamp(18px, 3vw, 40px);
@@ -273,11 +273,11 @@ const generate = (): void => {
   box-shadow: 0 18px 55px rgba(48, 43, 35, 0.1);
 }
 
-.ingredient-detail-panel__visual { position: relative; min-height: 360px; margin: 0; background: #e9eee9; }
+.ingredient-detail-panel__visual { position: relative; min-height: 360px; margin: 0; background: var(--color-accent-soft); }
 .ingredient-detail-panel__visual img { width: 100%; height: 100%; display: block; object-fit: cover; }
 .ingredient-detail-panel__placeholder {
   width: 100%; height: 100%; display: grid; place-items: center;
-  background: radial-gradient(circle at 28% 25%, #d8eadf, transparent 33%), linear-gradient(145deg, #edf1ec, #e3e8ed);
+  background: radial-gradient(circle at 28% 25%, var(--color-secondary-dark), transparent 33%), linear-gradient(145deg, var(--color-accent-soft), var(--color-background));
   color: rgba(65, 71, 69, 0.48); font-size: clamp(6rem, 15vw, 12rem); font-weight: 700;
 }
 .ingredient-detail-panel__image-status {

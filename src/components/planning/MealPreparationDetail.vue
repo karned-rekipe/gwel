@@ -648,8 +648,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .meal-preparation {
-  --preparation-accent: #6f4a2b;
-  --preparation-accent-soft: #f3e8da;
+  --preparation-accent: var(--color-preparation);
+  --preparation-accent-soft: var(--color-preparation-soft);
   --preparation-green: #52705d;
   width: min(1320px, 100%);
   margin: 0 auto;
@@ -667,7 +667,7 @@ onBeforeUnmount(() => {
 .meal-preparation__intro { min-width: 0; }
 .meal-preparation__intro h1 {
   margin: 0 0 16px;
-  color: #211f1d;
+  color: var(--color-text-primary);
   font-size: clamp(2.4rem, 6vw, 5.4rem);
   letter-spacing: -0.055em;
   line-height: 0.95;
@@ -688,11 +688,11 @@ onBeforeUnmount(() => {
   place-items: center;
   margin: 0;
   border-radius: 30px;
-  background: linear-gradient(135deg, var(--preparation-accent-soft), #d8c1a6);
+  background: linear-gradient(135deg, var(--preparation-accent-soft), var(--color-secondary-dark));
   color: var(--preparation-accent);
   font-size: 5rem;
   font-weight: 800;
-  box-shadow: 0 18px 45px rgba(65, 49, 35, 0.16);
+  box-shadow: 0 18px 45px rgba(23, 27, 50, 0.16);
 }
 
 .meal-preparation__media img {
@@ -709,10 +709,10 @@ onBeforeUnmount(() => {
   align-items: center;
   margin-top: clamp(30px, 5vw, 62px);
   padding: clamp(20px, 3vw, 32px);
-  border: 1px solid #d9d2c8;
+  border: 1px solid var(--color-border);
   border-radius: 24px;
-  background: #fffdfa;
-  box-shadow: 0 12px 32px rgba(65, 49, 35, 0.06);
+  background: var(--color-surface);
+  box-shadow: 0 12px 32px rgba(23, 27, 50, 0.06);
 }
 
 .meal-preparation__assignment-copy h2,
@@ -738,7 +738,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 6px 11px 6px 6px;
   border-radius: 999px;
-  background: #f2f1ed;
+  background: var(--color-background-disabled);
   font-size: 0.86rem;
   font-weight: 700;
 }
@@ -762,7 +762,7 @@ onBeforeUnmount(() => {
   justify-items: center;
   gap: 8px;
   padding-left: 28px;
-  border-left: 1px solid #ded8cf;
+  border-left: 1px solid var(--color-border);
 }
 
 .meal-preparation__servings > span,
@@ -775,7 +775,7 @@ onBeforeUnmount(() => {
   grid-template-columns: 46px 64px 46px;
   align-items: center;
   overflow: hidden;
-  border: 1px solid #cfc6ba;
+  border: 1px solid var(--color-border);
   border-radius: 14px;
   background: white;
 }
@@ -805,9 +805,9 @@ onBeforeUnmount(() => {
 .meal-preparation__section {
   min-width: 0;
   padding: clamp(20px, 3vw, 30px);
-  border: 1px solid #ded7cc;
+  border: 1px solid var(--color-border);
   border-radius: 24px;
-  background: #fffdfa;
+  background: var(--color-surface);
 }
 
 .meal-preparation__section--steps {
@@ -833,7 +833,7 @@ onBeforeUnmount(() => {
 .meal-preparation__group { min-width: 0; }
 .meal-preparation__group + .meal-preparation__group {
   padding-top: 18px;
-  border-top: 1px solid #ded7cc;
+  border-top: 1px solid var(--color-border);
 }
 
 .meal-preparation__group-header {
@@ -873,7 +873,7 @@ onBeforeUnmount(() => {
 .meal-preparation__toggle-all {
   min-height: 38px;
   padding: 8px 13px;
-  border: 1px solid #cfc6ba;
+  border: 1px solid var(--color-border);
   border-radius: 10px;
   background: white;
   color: var(--preparation-accent);
@@ -886,7 +886,7 @@ onBeforeUnmount(() => {
 .meal-preparation__toggle-all:hover { background: var(--preparation-accent-soft); }
 .meal-preparation__checklist,
 .meal-preparation__steps { margin: 0; padding: 0; list-style: none; }
-.meal-preparation__checklist li + li { border-top: 1px solid #e2ddd5; }
+.meal-preparation__checklist li + li { border-top: 1px solid var(--color-border); }
 .meal-preparation__checklist label {
   min-height: 56px;
   display: grid;
@@ -914,7 +914,7 @@ onBeforeUnmount(() => {
   height: 26px;
   display: grid;
   place-items: center;
-  border: 2px solid #b8b2aa;
+  border: 2px solid var(--color-border-hover);
   border-radius: 8px;
   color: transparent;
   font-size: 0.85rem;
@@ -937,7 +937,7 @@ input:checked + .meal-preparation__check {
 .meal-preparation__steps { display: grid; gap: 14px; }
 .meal-preparation__steps > li {
   overflow: hidden;
-  border: 1px solid #ddd6cb;
+  border: 1px solid var(--color-border);
   border-radius: 18px;
   background: white;
   transition: border-color 160ms ease, box-shadow 160ms ease;
@@ -976,12 +976,12 @@ input:checked + .meal-preparation__check {
 .meal-preparation__timers {
   overflow: hidden;
   margin: 0 18px 18px 101px;
-  border: 1px solid #ddd6cb;
+  border: 1px solid var(--color-border);
   border-radius: 13px;
-  background: #fffdfa;
+  background: var(--color-surface);
 }
 
-.meal-preparation__timer + .meal-preparation__timer { border-top: 1px solid #e5dfd6; }
+.meal-preparation__timer + .meal-preparation__timer { border-top: 1px solid var(--color-border); }
 
 .meal-preparation__timer {
   min-height: 54px;
@@ -990,7 +990,7 @@ input:checked + .meal-preparation__check {
   gap: 10px;
   align-items: center;
   padding: 7px 9px 7px 11px;
-  background: #fffdfa;
+  background: var(--color-surface);
   transition: background-color 160ms ease, box-shadow 160ms ease;
 }
 
@@ -1027,7 +1027,7 @@ input:checked + .meal-preparation__check {
   overflow: hidden;
   display: block;
   border-radius: 999px;
-  background: #e5dfd6;
+  background: var(--color-border);
 }
 
 .meal-preparation__timer-progress > span {
@@ -1085,7 +1085,7 @@ input:checked + .meal-preparation__check {
   display: inline-grid;
   place-items: center;
   padding: 0;
-  border: 1px solid #cfc6ba;
+  border: 1px solid var(--color-border);
   border-radius: 50%;
   background: white;
   color: var(--preparation-accent);
@@ -1102,7 +1102,7 @@ input:checked + .meal-preparation__check {
   background: var(--preparation-accent);
   color: white;
 }
-.meal-preparation__timer-action--primary:hover { background: #57381f; }
+.meal-preparation__timer-action--primary:hover { background: var(--color-preparation-dark); }
 .meal-preparation__timer-actions .meal-preparation__alarm-stop {
   border-color: #a62922;
   background: #a62922;
@@ -1121,7 +1121,7 @@ input:checked + .meal-preparation__check {
   .meal-preparation__hero { grid-template-columns: 1fr; }
   .meal-preparation__media { order: -1; min-height: 240px; }
   .meal-preparation__assignment { grid-template-columns: 1fr; }
-  .meal-preparation__servings { padding: 20px 0 0; border-top: 1px solid #ded8cf; border-left: 0; }
+  .meal-preparation__servings { padding: 20px 0 0; border-top: 1px solid var(--color-border); border-left: 0; }
   .meal-preparation__grid { grid-template-columns: 1fr; }
   .meal-preparation__section--steps { grid-column: auto; }
 }

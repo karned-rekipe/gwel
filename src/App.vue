@@ -83,7 +83,7 @@ watch(
 
         <div class="app-shell__brand">
           <RouterLink to="/" class="app-shell__logo">
-            <span class="app-shell__logo-mark">R</span>
+            <img class="app-shell__logo-mark" src="/brand/karned-icon.svg" alt="" />
             <span>
               <span class="app-shell__logo-title">Rekipe</span>
             </span>
@@ -230,22 +230,15 @@ watch(
 .app-shell__logo-mark {
   width: 32px;
   height: 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 28%, var(--color-border));
-  border-radius: 10px;
-  background: var(--color-surface);
-  color: var(--color-primary-dark);
-  font-size: 0.9rem;
-  font-weight: 800;
-  box-shadow: var(--shadow-sm);
+  display: block;
 }
 
 .app-shell__logo-title {
   display: block;
-  font-size: 1.05rem;
-  font-weight: 750;
+  font-family: var(--font-editorial);
+  font-size: 1.35rem;
+  font-style: italic;
+  font-weight: 700;
   letter-spacing: -0.025em;
 }
 
@@ -310,10 +303,15 @@ watch(
   background: transparent;
 }
 
-.app-shell__link:hover,
-.app-shell__link--active {
+.app-shell__link:hover {
   color: var(--color-primary-dark);
   background: var(--color-accent-soft);
+  text-decoration: none;
+}
+
+.app-shell__link--active {
+  color: #fff;
+  background: var(--color-primary);
   text-decoration: none;
 }
 

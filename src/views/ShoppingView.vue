@@ -1371,7 +1371,7 @@ onMounted(async () => {
 
 .shopping-page .shopping-picker__item--active {
   border-color: var(--color-primary);
-  background: rgba(0, 113, 227, 0.08);
+  background: rgba(37, 75, 230, 0.08);
 }
 
 .shopping-picker__item strong,
@@ -1571,7 +1571,7 @@ onMounted(async () => {
 }
 
 .shopping-line--source-view:hover {
-  background: rgba(0, 113, 227, 0.04);
+  background: rgba(37, 75, 230, 0.04);
 }
 
 .shopping-line--source-view:focus-visible {
@@ -1641,7 +1641,7 @@ onMounted(async () => {
 }
 
 .shopping-line--selected {
-  background: rgba(0, 113, 227, 0.06);
+  background: rgba(37, 75, 230, 0.06);
 }
 
 .shopping-page__empty {

@@ -33,7 +33,7 @@ const labels: Record<MealPlanStatus, string> = {
 
 .status-badge--confirmed {
   color: #005bb5;
-  background: rgba(0, 113, 227, 0.1);
+  background: rgba(37, 75, 230, 0.1);
 }
 
 .status-badge--done {

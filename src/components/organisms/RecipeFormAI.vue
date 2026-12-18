@@ -449,7 +449,7 @@ onBeforeUnmount(() => {
 .recipe-form-ai__file:focus {
   outline: none;
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.12);
+  box-shadow: 0 0 0 3px rgba(37, 75, 230, 0.12);
 }
 
 .recipe-form-ai__hint--error {

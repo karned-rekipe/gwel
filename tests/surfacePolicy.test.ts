@@ -45,6 +45,10 @@ test('classifies every Gwel route and proxy with deny by default', async () => {
       .map((surface) => surface.path),
     ['/api/keycloak-token'],
   )
+  assert.doesNotMatch(vite, /KEYCLOAK_TOKEN_PROXY_TLS_VERIFY/)
+  assert.doesNotMatch(vite, /secure:\s*false/)
+  assert.match(vite, /KEYCLOAK_TOKEN_PROXY_CA_FILE/)
+  assert.match(vite, /readFileSync\(keycloakTokenProxyCaFile, 'utf8'\)/)
   assert.ok(
     policy.proxies
       .filter((surface) => surface.path.endsWith('-mcp') || surface.path === '/api/mcp-gateway')

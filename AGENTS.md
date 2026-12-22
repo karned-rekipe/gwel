@@ -117,7 +117,8 @@ Préfixe `VITE_` (sinon non exposé au runtime) :
 - `VITE_TENANT_ID`, `VITE_TENANT_ACCESS_API_BASE_URL`
 - `VITE_KEYCLOAK_BASE_URL`, `VITE_KEYCLOAK_REALM`, `VITE_KEYCLOAK_CLIENT_ID`
 - `VITE_KEYCLOAK_TOKEN_URL` (endpoint same-origin optionnel pour l'échange PKCE en développement)
-- `VITE_KEYCLOAK_TOKEN_PROXY_TARGET`, `VITE_KEYCLOAK_TOKEN_PROXY_TLS_VERIFY` (proxy Vite de développement uniquement)
+- `VITE_KEYCLOAK_TOKEN_PROXY_TARGET` (cible du proxy Vite de développement uniquement)
+- `KEYCLOAK_TOKEN_PROXY_CA_FILE` (fichier ou bundle CA lu uniquement par le serveur Vite)
 - `VITE_AUTH_DISABLED` (dev seulement)
 - `VITE_<DOMAINE>_PROXY_TARGET` (override du proxy Vite, dev seulement)
 
@@ -139,6 +140,11 @@ Définis dans `vite.config.ts`. Tableau de routes :
 | `/api/chat` | `http://127.0.0.1:8056` |
 
 L'ordre des préfixes dans le code matters : `recipe-agent` doit précéder `recipe` pour que la route plus spécifique gagne.
+
+Lorsqu'une cible HTTPS utilise la CA privée du réseau local, configurer
+`KEYCLOAK_TOKEN_PROXY_CA_FILE` vers le certificat ou bundle de confiance. Le
+proxy de jeton conserve toujours la vérification TLS active et cette variable
+serveur n'est pas exposée au bundle navigateur.
 
 ## 5. Règles de développement
 

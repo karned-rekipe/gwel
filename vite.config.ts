@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 
 import { defineConfig, loadEnv } from 'vite'
@@ -6,6 +7,10 @@ import vueDevTools from 'vite-plugin-vue-devtools'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
+  const keycloakTokenProxyCaFile = env.KEYCLOAK_TOKEN_PROXY_CA_FILE?.trim()
+  const keycloakTokenProxyCa = keycloakTokenProxyCaFile
+    ? readFileSync(keycloakTokenProxyCaFile, 'utf8')
+    : undefined
 
   return {
     plugins: [vue(), vueDevTools()],
@@ -19,7 +24,7 @@ export default defineConfig(({ mode }) => {
         '/api/keycloak-token': {
           target: env.VITE_KEYCLOAK_TOKEN_PROXY_TARGET || 'http://127.0.0.1:5990',
           changeOrigin: true,
-          secure: env.VITE_KEYCLOAK_TOKEN_PROXY_TLS_VERIFY !== 'false',
+          ca: keycloakTokenProxyCa,
           rewrite: () => (
             `/realms/${encodeURIComponent(env.VITE_KEYCLOAK_REALM || 'rekipe')}`
             + '/protocol/openid-connect/token'

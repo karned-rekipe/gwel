@@ -11,8 +11,9 @@ rencontrait la CA privée de l'environnement Kael.
 Le serveur Vite peut désormais relayer uniquement l'endpoint de jeton Keycloak
 sur une route same-origin optionnelle. L'autorisation, l'issuer, le `state`, le
 verifier PKCE et les contrôles de redirection restent liés à l'URL publique
-Keycloak. La vérification TLS du proxy n'est désactivée que par la configuration
-locale ignorée par Git.
+Keycloak. Le proxy conserve la vérification TLS et charge la CA privée de Kael
+depuis `KEYCLOAK_TOKEN_PROXY_CA_FILE`, variable serveur locale non exposée au
+navigateur.
 
 ## Impact
 

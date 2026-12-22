@@ -10,6 +10,7 @@ import type {
   VersionedCollection,
 } from '@/types/tenantAccess'
 import { createHttpClient } from './http'
+import { discoverTenants } from './tenantDiscovery'
 
 interface Envelope<T> {
   data: T
@@ -22,10 +23,10 @@ const collection = <T>(data: T[], etag: string | undefined): VersionedCollection
 })
 
 export const tenantAccessService = {
-  listTenants: async (): Promise<TenantSummary[]> => {
-    const response = await client.get<Envelope<TenantSummary[]>>('/v1/tenants')
+  listTenants: () => discoverTenants(async (adapter) => {
+    const response = await client.get<Envelope<TenantSummary[]>>('/v1/tenants', { adapter })
     return response.data.data
-  },
+  }),
 
   listMemberships: async (tenantId: string): Promise<VersionedCollection<TenantMembership>> => {
     const response = await client.get<Envelope<TenantMembership[]>>(

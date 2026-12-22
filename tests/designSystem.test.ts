@@ -19,16 +19,22 @@ const contrast = (foreground: string, background: string): number => {
 
 
 test('defines the cobalt and lemon design tokens shared by the whole app', async () => {
-  const css = await source('../src/assets/main.css')
+  const [css, tokens] = await Promise.all([
+    source('../src/assets/main.css'),
+    source('../public/brand/tokens.css'),
+  ])
 
-  assert.match(css, /--color-primary: #254be6;/)
-  assert.match(css, /--color-background: #fcfbf7;/)
-  assert.match(css, /--color-accent-soft: #e9eeff;/)
-  assert.match(css, /--color-text-primary: #171b32;/)
-  assert.match(css, /--color-bookmark: #f9de44;/)
-  assert.match(css, /--font-editorial: 'Fraunces'/)
-  assert.match(css, /font-family: Manrope/)
-  assert.match(css, /--radius-lg: 18px;/)
+  assert.match(css, /@import '\/brand\/tokens\.css';/)
+  assert.match(css, /--color-primary: var\(--rekipe-color-cobalt\);/)
+  assert.match(css, /--color-background: var\(--rekipe-color-paper\);/)
+  assert.match(css, /--color-accent-soft: var\(--rekipe-color-cobalt-soft\);/)
+  assert.match(css, /--color-text-primary: var\(--rekipe-color-ink\);/)
+  assert.match(css, /--color-bookmark: var\(--rekipe-color-lemon\);/)
+  assert.match(css, /--font-editorial: var\(--rekipe-font-editorial\);/)
+  assert.match(css, /font-family: var\(--rekipe-font-body\);/)
+  assert.match(css, /--radius-lg: var\(--rekipe-radius-lg\);/)
+  assert.match(tokens, /--rekipe-color-cobalt: #254be6;/)
+  assert.match(tokens, /--rekipe-color-lemon: #f9de44;/)
   assert.match(css, /--page-max-width: 1240px;/)
   assert.ok(contrast('254be6', 'ffffff') >= 4.5)
   assert.ok(contrast('171b32', 'fcfbf7') >= 4.5)

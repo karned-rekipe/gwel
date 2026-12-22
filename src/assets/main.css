@@ -1,35 +1,36 @@
 @import './base.css';
+@import '/brand/tokens.css';
 @import '/brand/fonts.css';
 
 :root {
-  --color-primary: #254be6;
-  --color-primary-dark: #183ab5;
-  --color-secondary: #e9eeff;
-  --color-secondary-dark: #d3ddff;
-  --color-danger: #b94038;
-  --color-danger-dark: #92312c;
-  --color-success: #347a4a;
+  --color-primary: var(--rekipe-color-cobalt);
+  --color-primary-dark: var(--rekipe-color-cobalt-strong);
+  --color-secondary: var(--rekipe-color-cobalt-soft);
+  --color-secondary-dark: var(--rekipe-color-cobalt-soft-strong);
+  --color-danger: var(--rekipe-color-danger);
+  --color-danger-dark: var(--rekipe-color-danger-strong);
+  --color-success: var(--rekipe-color-success);
 
-  --color-text-primary: #171b32;
-  --color-text-secondary: #51566d;
-  --color-text-tertiary: #6b7086;
+  --color-text-primary: var(--rekipe-color-ink);
+  --color-text-secondary: var(--rekipe-color-ink-muted);
+  --color-text-tertiary: var(--rekipe-color-ink-subtle);
   --color-text: var(--color-text-primary);
   --color-heading: var(--color-text-primary);
 
-  --color-background: #fcfbf7;
-  --color-surface: #ffffff;
-  --color-surface-muted: #e9eeff;
-  --color-background-alt: #ffffff;
-  --color-background-disabled: #eff1f7;
+  --color-background: var(--rekipe-color-paper);
+  --color-surface: var(--rekipe-color-surface);
+  --color-surface-muted: var(--rekipe-color-cobalt-soft);
+  --color-background-alt: var(--rekipe-color-surface);
+  --color-background-disabled: var(--rekipe-color-surface-disabled);
   --color-background-soft: var(--color-surface);
   --color-background-mute: var(--color-surface-muted);
 
-  --color-border: #d7dce9;
-  --color-border-hover: #929bbd;
-  --color-focus: #254be6;
-  --color-accent-soft: #e9eeff;
+  --color-border: var(--rekipe-color-border);
+  --color-border-hover: var(--rekipe-color-border-strong);
+  --color-focus: var(--rekipe-color-cobalt);
+  --color-accent-soft: var(--rekipe-color-cobalt-soft);
   --color-accent-softer: #f4f6ff;
-  --color-bookmark: #f9de44;
+  --color-bookmark: var(--rekipe-color-lemon);
   --color-preparation: #b66a2c;
   --color-preparation-dark: #854619;
   --color-preparation-soft: #fbefe4;
@@ -37,8 +38,8 @@
   --color-routine-dark: #245861;
   --color-routine-soft: #edf5f5;
   --color-overlay: rgba(23, 27, 50, 0.42);
-  --font-editorial: 'Fraunces', Georgia, 'Times New Roman', serif;
-  --font-mono: 'DM Mono', monospace;
+  --font-editorial: var(--rekipe-font-editorial);
+  --font-mono: var(--rekipe-font-mono);
   --page-max-width: 1240px;
   --page-gutter: clamp(14px, 4vw, 48px);
 
@@ -63,16 +64,16 @@
   --transition-base: 0.18s ease;
   --transition-slow: 0.24s ease;
 
-  --radius-sm: 9px;
-  --radius-md: 12px;
-  --radius-lg: 18px;
-  --radius-xl: 24px;
-  --radius-full: 9999px;
+  --radius-sm: var(--rekipe-radius-sm);
+  --radius-md: var(--rekipe-radius-md);
+  --radius-lg: var(--rekipe-radius-lg);
+  --radius-xl: var(--rekipe-radius-xl);
+  --radius-full: var(--rekipe-radius-full);
 
-  --shadow-sm: 0 2px 8px rgba(23, 27, 50, 0.055);
-  --shadow-md: 0 12px 30px rgba(23, 27, 50, 0.085);
-  --shadow-lg: 0 22px 54px rgba(23, 27, 50, 0.12);
-  --shadow-xl: 0 30px 72px rgba(23, 27, 50, 0.16);
+  --shadow-sm: var(--rekipe-shadow-sm);
+  --shadow-md: var(--rekipe-shadow-md);
+  --shadow-lg: var(--rekipe-shadow-lg);
+  --shadow-xl: var(--rekipe-shadow-xl);
 }
 
 * {
@@ -91,7 +92,7 @@ body {
   padding: 0;
   background: var(--color-background);
   color: var(--color-text-primary);
-  font-family: Manrope, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--rekipe-font-body);
   line-height: 1.45;
 }
 

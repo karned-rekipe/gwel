@@ -1,0 +1,24 @@
+{
+  "realm": "rekipe-theme-preview",
+  "enabled": true,
+  "displayName": "Rekipe",
+  "loginTheme": "rekipe",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["fr", "en"],
+  "defaultLocale": "fr",
+  "rememberMe": true,
+  "resetPasswordAllowed": true,
+  "registrationAllowed": false,
+  "clients": [
+    {
+      "clientId": "rekipe-theme-preview",
+      "name": "Rekipe theme preview",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://127.0.0.1:4173/*"],
+      "webOrigins": ["http://127.0.0.1:4173"]
+    }
+  ]
+}

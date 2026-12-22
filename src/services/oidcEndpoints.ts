@@ -15,7 +15,10 @@ export const buildOidcEndpoint = (
   resource: 'auth' | 'token',
 ): string => {
   if (resource === 'token' && config.tokenUrl?.trim()) {
-    return config.tokenUrl.trim()
+    if (config.tokenUrl.trim() !== '/api/keycloak-token') {
+      throw new Error('Le relais de développement Keycloak doit utiliser /api/keycloak-token.')
+    }
+    return '/api/keycloak-token'
   }
 
   return `${realmBaseUrl(config)}/protocol/openid-connect/${resource}`

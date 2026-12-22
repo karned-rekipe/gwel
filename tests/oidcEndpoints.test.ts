@@ -38,3 +38,9 @@ test('falls back to the public token endpoint outside development', () => {
     'https://keycloak.amazone.lan/realms/rekipe/protocol/openid-connect/token',
   )
 })
+
+test('only the exact local proxy path can receive the code or refresh token', () => {
+  for (const tokenUrl of ['https://example.org/token', '//example.org/token', '/api/keycloak-token/other']) {
+    assert.throws(() => buildOidcEndpoint({ ...publicConfig, tokenUrl }, 'token'), /relais/)
+  }
+})

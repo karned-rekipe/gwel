@@ -116,7 +116,7 @@ Préfixe `VITE_` (sinon non exposé au runtime) :
 - `VITE_CHAT_AGENT_API_BASE_URL`, `VITE_CHAT_LOCAL_USER_ID`
 - `VITE_TENANT_ID`, `VITE_TENANT_ACCESS_API_BASE_URL`
 - `VITE_KEYCLOAK_BASE_URL`, `VITE_KEYCLOAK_REALM`, `VITE_KEYCLOAK_CLIENT_ID`
-- `VITE_KEYCLOAK_TOKEN_URL` (endpoint same-origin optionnel pour l'échange PKCE en développement)
+- `VITE_KEYCLOAK_TOKEN_URL` (`/api/keycloak-token` en développement uniquement, ignoré au build)
 - `VITE_KEYCLOAK_TOKEN_PROXY_TARGET` (cible du proxy Vite de développement uniquement)
 - `KEYCLOAK_TOKEN_PROXY_CA_FILE` (fichier ou bundle CA lu uniquement par le serveur Vite)
 - `VITE_AUTH_DISABLED` (dev seulement)

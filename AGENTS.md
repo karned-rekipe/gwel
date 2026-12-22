@@ -116,6 +116,8 @@ Préfixe `VITE_` (sinon non exposé au runtime) :
 - `VITE_CHAT_AGENT_API_BASE_URL`, `VITE_CHAT_LOCAL_USER_ID`
 - `VITE_TENANT_ID`, `VITE_TENANT_ACCESS_API_BASE_URL`
 - `VITE_KEYCLOAK_BASE_URL`, `VITE_KEYCLOAK_REALM`, `VITE_KEYCLOAK_CLIENT_ID`
+- `VITE_KEYCLOAK_TOKEN_URL` (endpoint same-origin optionnel pour l'échange PKCE en développement)
+- `VITE_KEYCLOAK_TOKEN_PROXY_TARGET`, `VITE_KEYCLOAK_TOKEN_PROXY_TLS_VERIFY` (proxy Vite de développement uniquement)
 - `VITE_AUTH_DISABLED` (dev seulement)
 - `VITE_<DOMAINE>_PROXY_TARGET` (override du proxy Vite, dev seulement)
 
@@ -125,6 +127,7 @@ Définis dans `vite.config.ts`. Tableau de routes :
 
 | Préfixe | Cible par défaut |
 |---|---|
+| `/api/keycloak-token` | `http://127.0.0.1:5990` |
 | `/api/recipe` | `http://127.0.0.1:8301` |
 | `/api/recipe-agent` | `http://127.0.0.1:8303` |
 | `/api/ingredient-enrichment-agent` | `http://127.0.0.1:8036` |

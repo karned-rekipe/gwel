@@ -34,7 +34,17 @@ test('classifies every Gwel route and proxy with deny by default', async () => {
     extract(vite, /'(\/api\/[^']+)': \{/g),
   )
   assert.ok(policy.routes.every((surface) => surface.access !== 'anonymous'))
-  assert.ok(policy.proxies.every((surface) => ['bearer', 'oauth-resource'].includes(surface.access)))
+  assert.ok(
+    policy.proxies.every((surface) => (
+      ['bearer', 'oauth-resource', 'oidc-public-client'].includes(surface.access)
+    )),
+  )
+  assert.deepEqual(
+    policy.proxies
+      .filter((surface) => surface.access === 'oidc-public-client')
+      .map((surface) => surface.path),
+    ['/api/keycloak-token'],
+  )
   assert.ok(
     policy.proxies
       .filter((surface) => surface.path.endsWith('-mcp') || surface.path === '/api/mcp-gateway')

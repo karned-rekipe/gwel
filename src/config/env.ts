@@ -28,6 +28,7 @@ export const appConfig = {
       runtimeConfig.keycloak?.baseUrl,
       readString(import.meta.env.VITE_KEYCLOAK_BASE_URL, 'http://127.0.0.1:5990'),
     ),
+    tokenUrl: readString(import.meta.env.VITE_KEYCLOAK_TOKEN_URL, ''),
     realm: readString(
       runtimeConfig.keycloak?.realm,
       readString(import.meta.env.VITE_KEYCLOAK_REALM, 'rekipe'),

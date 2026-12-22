@@ -53,6 +53,10 @@
     {"path": "/:pathMatch(.*)*", "access": "authenticated-ui"}
   ],
   "proxies": [
+    {
+      "path": "/api/keycloak-token",
+      "access": "oidc-public-client"
+    },
     {"path": "/api/recipe-mcp", "access": "oauth-resource", "target": "recipe"},
     {"path": "/api/meal-planner-mcp", "access": "oauth-resource", "target": "meal-planner"},
     {"path": "/api/shopping-mcp", "access": "oauth-resource", "target": "shopping"},

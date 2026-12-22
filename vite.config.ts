@@ -16,6 +16,15 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       proxy: {
+        '/api/keycloak-token': {
+          target: env.VITE_KEYCLOAK_TOKEN_PROXY_TARGET || 'http://127.0.0.1:5990',
+          changeOrigin: true,
+          secure: env.VITE_KEYCLOAK_TOKEN_PROXY_TLS_VERIFY !== 'false',
+          rewrite: () => (
+            `/realms/${encodeURIComponent(env.VITE_KEYCLOAK_REALM || 'rekipe')}`
+            + '/protocol/openid-connect/token'
+          ),
+        },
         '/api/recipe-mcp': {
           target: env.VITE_RECIPE_MCP_PROXY_TARGET || 'http://127.0.0.1:8001',
           changeOrigin: true,

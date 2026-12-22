@@ -40,24 +40,27 @@ et en anglais ; les autres libellés restent fournis par Keycloak.
 
 ## Publier puis activer
 
-Le workflow `Keycloak theme image` construit l'image sur chaque pull request et
+Le workflow `Keycloak theme image` construit l'image sur les PR touchant le thème et
 publie `ghcr.io/karned-rekipe/keycloak-rekipe-theme` lors d'un tag de release.
-L'activation GitOps doit ensuite, dans une PR distincte :
+Préparer l'activation dans une PR GitOps distincte.
 
-1. épingler l'image publiée par digest dans l'Application Keycloak ;
-2. déclarer `loginTheme: "rekipe"` dans le realm Rekipe ;
-3. rendre et relire le manifeste ;
-4. faire valider les parcours sur Kael avant fusion ou promotion.
-
-Ne jamais sélectionner le thème avant que l'image qui le contient soit
-référencée : Keycloak retomberait sur son thème par défaut.
+1. Relever le thème actuel du realm Rekipe et vérifier que le cluster peut
+   télécharger l'image publiée. Épingler son digest dans l'Application
+   Keycloak et vérifier le rendu Helm.
+2. Vérifier que le réconciliateur de la plateforme gère `loginTheme` et
+   déclarer `"loginTheme": "rekipe"` dans le manifeste du realm Rekipe.
+3. Après validation sur Kael et autorisation de promotion, attendre que toutes
+   les répliques exécutent l'image contenant le thème avant de le sélectionner
+   sur le realm existant. L'import au démarrage ignore les realms existants.
+4. Examiner le plan du réconciliateur en mode `--check`, puis contrôler après
+   application la connexion, la récupération du compte et le retour dans Gwel.
 
 ## Retour arrière
 
-Le retour contrôlé consiste à retirer `loginTheme: "rekipe"` du realm, ou à le
-remplacer par `keycloak.v2`, puis à réconcilier la configuration. Le retour à
-l'image Keycloak officielle peut être traité séparément ; aucune donnée
-utilisateur ni politique d'authentification n'est portée par le thème.
+Rétablir explicitement la valeur précédente de `loginTheme` ou choisir
+`keycloak.v2`, puis réconcilier le realm. Supprimer simplement le champ laisse
+la valeur active en place. Vérifier la connexion avant de retirer l'image
+personnalisée.
 
 ## Mise à niveau et diagnostic
 

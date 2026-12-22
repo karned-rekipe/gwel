@@ -15,6 +15,8 @@ par digest. Le repo fournit la prévisualisation locale, les messages français
 et anglais, les contrôles automatisés et le workflow de publication de l'image.
 Après validation visuelle, les messages d'échec ne distinguent plus un compte
 verrouillé ou désactivé. La prévisualisation peut démarrer sans administrateur.
+Le guide documente la réconciliation du realm existant et le retour explicite
+à son thème précédent.
 
 ## Impact
 

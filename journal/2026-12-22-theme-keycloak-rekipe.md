@@ -13,6 +13,8 @@ consommés par Gwel. Un thème natif héritant de `keycloak.v2`, sans copie de
 template FreeMarker, reprend ces assets dans une image Keycloak 26.5.1 épinglée
 par digest. Le repo fournit la prévisualisation locale, les messages français
 et anglais, les contrôles automatisés et le workflow de publication de l'image.
+Après validation visuelle, les messages d'échec ne distinguent plus un compte
+verrouillé ou désactivé. La prévisualisation peut démarrer sans administrateur.
 
 ## Impact
 

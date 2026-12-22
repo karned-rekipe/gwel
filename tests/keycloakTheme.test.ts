@@ -71,6 +71,9 @@ test('provides Rekipe wording for the main French and English authentication sta
   ])
 
   for (const messages of [french, english]) {
+    const message = (key: string) => messages.match(new RegExp(`^${key}=(.+)$`, 'm'))?.[1]
+    assert.equal(message('accountDisabledMessage'), message('invalidUserMessage'))
+    assert.equal(message('accountTemporarilyDisabledMessage'), message('invalidUserMessage'))
     for (const key of [
       'loginAccountTitle',
       'invalidUserMessage',

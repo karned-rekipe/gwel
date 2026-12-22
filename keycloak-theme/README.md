@@ -17,8 +17,6 @@ Depuis la racine du repo :
 docker build -f keycloak-theme/Dockerfile -t rekipe-keycloak-theme:dev .
 docker run --rm --name rekipe-keycloak-theme-preview \
   -p 127.0.0.1:8180:8080 \
-  -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
-  -e KC_BOOTSTRAP_ADMIN_PASSWORD=preview-only \
   -v ./keycloak-theme/dev/rekipe-theme-preview-realm.json:/opt/keycloak/data/import/rekipe-theme-preview-realm.json:ro \
   rekipe-keycloak-theme:dev start-dev --import-realm
 ```
@@ -29,9 +27,8 @@ Le formulaire français est disponible via :
 http://127.0.0.1:8180/realms/rekipe-theme-preview/protocol/openid-connect/auth?client_id=rekipe-theme-preview&redirect_uri=http%3A%2F%2F127.0.0.1%3A4173%2Fcallback&response_type=code&scope=openid
 ```
 
-Le mot de passe d'administration ci-dessus est une valeur éphémère réservée à
-la prévisualisation locale. Il ne doit jamais être réutilisé sur un
-environnement partagé.
+Le realm de prévisualisation est importé sans compte utilisateur. Aucun
+compte administrateur n'est nécessaire pour afficher ses formulaires.
 
 ## Écrans couverts
 

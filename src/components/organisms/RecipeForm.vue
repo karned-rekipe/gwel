@@ -1848,7 +1848,7 @@ const fieldError = (key: string): string => (hasSubmitted.value ? validationErro
 .recipe-form__control:focus,
 .recipe-form__textarea:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.12);
+  box-shadow: 0 0 0 3px rgba(37, 75, 230, 0.12);
 }
 
 .recipe-form__control--error {
@@ -1882,9 +1882,9 @@ const fieldError = (key: string): string => (hasSubmitted.value ? validationErro
   gap: 8px;
   align-items: center;
   padding: 12px;
-  border: 1px solid rgba(0, 113, 227, 0.16);
+  border: 1px solid rgba(37, 75, 230, 0.16);
   border-radius: var(--radius-md);
-  background: rgba(0, 113, 227, 0.06);
+  background: rgba(37, 75, 230, 0.06);
 }
 
 .recipe-form__duplicate-warning p {

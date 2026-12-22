@@ -76,7 +76,7 @@ defineProps<{
 .skeleton-loader__image {
   width: 100%;
   height: 120px;
-  background: linear-gradient(90deg, #f5f5f7 25%, #ececf0 50%, #f5f5f7 75%);
+  background: linear-gradient(90deg, var(--color-background-disabled) 25%, var(--color-accent-soft) 50%, var(--color-background-disabled) 75%);
   background-size: 200% 100%;
   animation: skeleton-loading 1.5s ease-in-out infinite;
 }
@@ -91,7 +91,7 @@ defineProps<{
 .skeleton-loader__title {
   height: 20px;
   width: 70%;
-  background: linear-gradient(90deg, #f5f5f7 25%, #ececf0 50%, #f5f5f7 75%);
+  background: linear-gradient(90deg, var(--color-background-disabled) 25%, var(--color-accent-soft) 50%, var(--color-background-disabled) 75%);
   background-size: 200% 100%;
   animation: skeleton-loading 1.5s ease-in-out infinite;
   border-radius: var(--radius-sm);
@@ -100,7 +100,7 @@ defineProps<{
 .skeleton-loader__text {
   height: 16px;
   width: 100%;
-  background: linear-gradient(90deg, #f5f5f7 25%, #ececf0 50%, #f5f5f7 75%);
+  background: linear-gradient(90deg, var(--color-background-disabled) 25%, var(--color-accent-soft) 50%, var(--color-background-disabled) 75%);
   background-size: 200% 100%;
   animation: skeleton-loading 1.5s ease-in-out infinite;
   border-radius: var(--radius-sm);

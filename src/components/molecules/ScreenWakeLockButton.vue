@@ -78,10 +78,10 @@ const hint = computed(() => {
   gap: 8px;
   flex: 0 0 auto;
   padding: 0;
-  border: 1px solid color-mix(in srgb, #9a6540 28%, var(--color-border));
+  border: 1px solid color-mix(in srgb, var(--color-primary) 28%, var(--color-border));
   border-radius: var(--radius-full);
   background: color-mix(in srgb, #fff 88%, transparent);
-  color: #6f4a2b;
+  color: var(--color-primary-dark);
   cursor: pointer;
   font: inherit;
   font-size: 0.82rem;
@@ -109,8 +109,8 @@ const hint = computed(() => {
 }
 
 .screen-wake-lock:hover:not(:disabled) {
-  border-color: color-mix(in srgb, #9a6540 52%, var(--color-border));
-  background: #f3e8da;
+  border-color: color-mix(in srgb, var(--color-primary) 52%, var(--color-border));
+  background: var(--color-accent-soft);
   transform: translateY(-1px);
 }
 

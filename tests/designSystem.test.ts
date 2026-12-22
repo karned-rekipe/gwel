@@ -5,16 +5,40 @@ import test from 'node:test'
 
 const source = (path: string) => readFile(new URL(path, import.meta.url), 'utf8')
 
+const luminance = (hex: string): number => {
+  const channels = hex.match(/\w{2}/g)!.map((part) => parseInt(part, 16) / 255)
+    .map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+  return channels[0]! * 0.2126 + channels[1]! * 0.7152 + channels[2]! * 0.0722
+}
 
-test('defines the warm editorial design tokens shared by the whole app', async () => {
-  const css = await source('../src/assets/main.css')
+const contrast = (foreground: string, background: string): number => {
+  const a = luminance(foreground)
+  const b = luminance(background)
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
 
-  assert.match(css, /--color-primary: #93603d;/)
-  assert.match(css, /--color-background: #fbf8f1;/)
-  assert.match(css, /--color-accent-soft: #f4e9dc;/)
-  assert.match(css, /--font-editorial: Georgia/)
-  assert.match(css, /--radius-lg: 18px;/)
+
+test('defines the cobalt and lemon design tokens shared by the whole app', async () => {
+  const [css, tokens] = await Promise.all([
+    source('../src/assets/main.css'),
+    source('../public/brand/tokens.css'),
+  ])
+
+  assert.match(css, /@import '\/brand\/tokens\.css';/)
+  assert.match(css, /--color-primary: var\(--rekipe-color-cobalt\);/)
+  assert.match(css, /--color-background: var\(--rekipe-color-paper\);/)
+  assert.match(css, /--color-accent-soft: var\(--rekipe-color-cobalt-soft\);/)
+  assert.match(css, /--color-text-primary: var\(--rekipe-color-ink\);/)
+  assert.match(css, /--color-bookmark: var\(--rekipe-color-lemon\);/)
+  assert.match(css, /--font-editorial: var\(--rekipe-font-editorial\);/)
+  assert.match(css, /font-family: var\(--rekipe-font-body\);/)
+  assert.match(css, /--radius-lg: var\(--rekipe-radius-lg\);/)
+  assert.match(tokens, /--rekipe-color-cobalt: #254be6;/)
+  assert.match(tokens, /--rekipe-color-lemon: #f9de44;/)
   assert.match(css, /--page-max-width: 1240px;/)
+  assert.ok(contrast('254be6', 'ffffff') >= 4.5)
+  assert.ok(contrast('171b32', 'fcfbf7') >= 4.5)
+  assert.ok(contrast('171b32', 'f9de44') >= 4.5)
 })
 
 

@@ -1371,7 +1371,7 @@ onMounted(async () => {
 
 .shopping-page .shopping-picker__item--active {
   border-color: var(--color-primary);
-  background: rgba(0, 113, 227, 0.08);
+  background: rgba(37, 75, 230, 0.08);
 }
 
 .shopping-picker__item strong,
@@ -1571,7 +1571,7 @@ onMounted(async () => {
 }
 
 .shopping-line--source-view:hover {
-  background: rgba(0, 113, 227, 0.04);
+  background: rgba(37, 75, 230, 0.04);
 }
 
 .shopping-line--source-view:focus-visible {
@@ -1641,7 +1641,7 @@ onMounted(async () => {
 }
 
 .shopping-line--selected {
-  background: rgba(0, 113, 227, 0.06);
+  background: rgba(37, 75, 230, 0.06);
 }
 
 .shopping-page__empty {
@@ -1833,11 +1833,11 @@ onMounted(async () => {
   }
 }
 
-/* Fiche courses — mêmes codes chaleureux et éditoriaux que les fiches recettes. */
+/* Fiche courses — couleurs partagées avec le reste de l'application. */
 .shopping-page {
-  --shopping-accent: #93603d;
-  --shopping-accent-dark: #70472d;
-  --shopping-accent-soft: #f4e9dc;
+  --shopping-accent: var(--color-primary);
+  --shopping-accent-dark: var(--color-primary-dark);
+  --shopping-accent-soft: var(--color-accent-soft);
   width: 100%;
   max-width: none;
   min-height: calc(100vh - 61px);
@@ -1845,7 +1845,7 @@ onMounted(async () => {
   padding: clamp(26px, 4vw, 54px) clamp(18px, 4vw, 56px) 72px;
   background:
     radial-gradient(circle at 82% 2%, rgba(255, 255, 255, 0.92), transparent 29%),
-    #fbf8f1;
+    var(--color-background);
 }
 
 .shopping-page__header,
@@ -1961,7 +1961,7 @@ onMounted(async () => {
   border-color: color-mix(in srgb, var(--shopping-accent) 18%, var(--color-border));
   border-radius: 20px;
   background: color-mix(in srgb, var(--shopping-accent-soft) 7%, var(--color-surface));
-  box-shadow: 0 18px 45px rgba(78, 50, 31, 0.06);
+  box-shadow: 0 18px 45px rgba(23, 27, 50, 0.06);
 }
 
 .shopping-page__list {
@@ -2240,7 +2240,7 @@ onMounted(async () => {
 }
 
 .shopping-modal {
-  background: rgba(48, 34, 24, 0.38);
+  background: rgba(23, 27, 50, 0.38);
   backdrop-filter: blur(5px);
 }
 
@@ -2248,7 +2248,7 @@ onMounted(async () => {
   padding: 22px;
   border-color: color-mix(in srgb, var(--shopping-accent) 20%, var(--color-border));
   border-radius: 22px;
-  box-shadow: 0 28px 75px rgba(48, 34, 24, 0.22);
+  box-shadow: 0 28px 75px rgba(23, 27, 50, 0.22);
 }
 
 .shopping-modal__eyebrow { color: var(--shopping-accent) !important; }

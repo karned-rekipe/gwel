@@ -9,6 +9,7 @@ import {
 } from './oidcTransaction'
 import { accountIdentityFromToken, type AccountIdentity } from './accountIdentity'
 import { buildEndSessionUrl } from './oidcLogout'
+import { buildOidcEndpoint, buildOidcIssuer } from './oidcEndpoints'
 import { createPkceCodeChallenge } from './pkce'
 import { clearUserScopedStorage } from './userScopedStorage'
 
@@ -32,13 +33,11 @@ type TokenResponse = {
 let refreshPromise: Promise<void> | null = null
 
 const keycloakEndpoint = (resource: 'auth' | 'token'): string => {
-  const baseUrl = appConfig.keycloak.baseUrl.replace(/\/$/, '')
-  return `${baseUrl}/realms/${encodeURIComponent(appConfig.keycloak.realm)}/protocol/openid-connect/${resource}`
+  return buildOidcEndpoint(appConfig.keycloak, resource)
 }
 
 const keycloakIssuer = (): string => {
-  const baseUrl = appConfig.keycloak.baseUrl.replace(/\/$/, '')
-  return `${baseUrl}/realms/${encodeURIComponent(appConfig.keycloak.realm)}`
+  return buildOidcIssuer(appConfig.keycloak)
 }
 
 const transactionStorages = () => ({

@@ -1,0 +1,33 @@
+:root {
+  --rekipe-color-ink: #171b32;
+  --rekipe-color-ink-muted: #51566d;
+  --rekipe-color-ink-subtle: #6b7086;
+  --rekipe-color-paper: #fcfbf7;
+  --rekipe-color-surface: #ffffff;
+  --rekipe-color-surface-disabled: #eff1f7;
+  --rekipe-color-cobalt: #254be6;
+  --rekipe-color-cobalt-strong: #183ab5;
+  --rekipe-color-cobalt-soft: #e9eeff;
+  --rekipe-color-cobalt-soft-strong: #d3ddff;
+  --rekipe-color-lemon: #f9de44;
+  --rekipe-color-border: #d7dce9;
+  --rekipe-color-border-strong: #929bbd;
+  --rekipe-color-danger: #b94038;
+  --rekipe-color-danger-strong: #92312c;
+  --rekipe-color-success: #347a4a;
+
+  --rekipe-font-body: Manrope, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --rekipe-font-editorial: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --rekipe-font-mono: 'DM Mono', monospace;
+
+  --rekipe-radius-sm: 9px;
+  --rekipe-radius-md: 12px;
+  --rekipe-radius-lg: 18px;
+  --rekipe-radius-xl: 24px;
+  --rekipe-radius-full: 9999px;
+
+  --rekipe-shadow-sm: 0 2px 8px rgba(23, 27, 50, 0.055);
+  --rekipe-shadow-md: 0 12px 30px rgba(23, 27, 50, 0.085);
+  --rekipe-shadow-lg: 0 22px 54px rgba(23, 27, 50, 0.12);
+  --rekipe-shadow-xl: 0 30px 72px rgba(23, 27, 50, 0.16);
+}

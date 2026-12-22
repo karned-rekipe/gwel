@@ -42,7 +42,7 @@ const { data: recipe, isLoading, isError, error } = useRecipe(recipeUuid)
   min-height: calc(100vh - 88px);
   background:
     radial-gradient(circle at 78% 8%, rgba(255, 255, 255, 0.82), transparent 32%),
-    #fbf8f1;
+    var(--color-background);
 }
 
 .recipe-detail-view__loading,

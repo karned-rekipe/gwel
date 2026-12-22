@@ -105,9 +105,9 @@ const kindLabels = {
 }
 
 .resource-layer-dock__item--active {
-  border-color: rgba(29, 29, 31, 0.28);
-  background: #ebe9e5;
-  box-shadow: inset 0 0 0 1px rgba(29, 29, 31, 0.05);
+  border-color: var(--color-primary);
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 10%, transparent);
 }
 
 .resource-layer-dock__restore,

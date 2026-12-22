@@ -2,17 +2,10 @@ import axios, { type AxiosError, type AxiosInstance } from 'axios'
 import { appConfig } from '@/config/env'
 import { getAccessToken } from '@/services/auth'
 import { getActiveTenantId } from '@/services/tenantContext'
+import { ApiClientError } from './apiClientError'
 import type { ApiResponse, PaginatedResponse } from '@/types/api'
 
-export class ApiClientError extends Error {
-  readonly status?: number
-
-  constructor(message: string, status?: number) {
-    super(message)
-    this.name = 'ApiClientError'
-    this.status = status
-  }
-}
+export { ApiClientError }
 
 export const isNotFoundError = (err: unknown): boolean =>
   err instanceof ApiClientError ? err.status === 404 : err instanceof Error && err.message === 'Not Found'
@@ -147,7 +140,7 @@ export const createHttpClient = (baseURL: string, timeout = 10000): AxiosInstanc
     (error: AxiosError<unknown>) => {
       const apiMessage = formatApiErrorMessage(error.response?.data)
       const fallback = error.message || 'Erreur réseau'
-      return Promise.reject(new ApiClientError(apiMessage || fallback, error.response?.status))
+      return Promise.reject(new ApiClientError(apiMessage || fallback, error.response?.status, error.code))
     },
   )
 

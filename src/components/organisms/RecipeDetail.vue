@@ -470,9 +470,9 @@ const handleWishlistToggle = (): void => {
 
 <style scoped>
 .recipe-detail {
-  --recipe-accent: #57534e;
-  --recipe-accent-vivid: #91897f;
-  --recipe-accent-soft: #f1efeb;
+  --recipe-accent: var(--color-primary);
+  --recipe-accent-vivid: var(--color-primary-dark);
+  --recipe-accent-soft: var(--color-accent-soft);
   max-width: 1480px;
   margin: 0 auto;
   padding: 30px 28px 56px;

@@ -1,6 +1,6 @@
 import './assets/main.css'
 
-import { createApp } from 'vue'
+import { createApp, h, render } from 'vue'
 import { createPinia } from 'pinia'
 import { VueQueryPlugin, type VueQueryPluginOptions } from '@tanstack/vue-query'
 
@@ -10,7 +10,9 @@ import { authenticatedImage } from './directives/authenticatedImage'
 import router from './router'
 import { scheduleServiceWorkerRegistration } from './pwa'
 import { initializeAuth } from './services/auth'
+import { ApiClientError } from './services/http'
 import { useTenantSessionStore } from './stores/tenantSessionStore'
+import TenantStartupView from './views/TenantStartupView.vue'
 
 // Configuration de Vue Query
 const vueQueryOptions: VueQueryPluginOptions = {
@@ -43,7 +45,24 @@ const bootstrap = async (): Promise<void> => {
   const pinia = createPinia()
   app.use(pinia)
   const tenantSession = useTenantSessionStore(pinia)
-  await tenantSession.initialize()
+  const root = document.querySelector<HTMLDivElement>('#app')!
+  // Ne monter les vues métier qu'après avoir vérifié les foyers du compte.
+  for (;;) {
+    render(h(TenantStartupView), root)
+    try {
+      await tenantSession.initialize()
+      break
+    } catch (error) {
+      if (!(error instanceof ApiClientError)) throw error
+      const failure = error.status === 401 || error.status === 403
+        ? 'access'
+        : error.isNetworkFailure ? 'network' : 'service'
+      await new Promise<void>((retry) => {
+        render(h(TenantStartupView, { failure, onRetry: retry }), root)
+      })
+    }
+  }
+  render(null, root)
   app.use(VueQueryPlugin, vueQueryOptions)
   app.use(router)
   await router.isReady()

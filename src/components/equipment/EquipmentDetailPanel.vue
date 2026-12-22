@@ -81,8 +81,8 @@ const startImageGeneration = (): void => {
 
 <style scoped>
 .equipment-detail-panel {
-  --equipment-accent: #586b7b;
-  --equipment-accent-soft: #edf2f5;
+  --equipment-accent: var(--color-primary);
+  --equipment-accent-soft: var(--color-accent-soft);
   width: min(1240px, 100%);
   margin: 0 auto;
   padding: clamp(18px, 3vw, 40px);
@@ -101,11 +101,11 @@ const startImageGeneration = (): void => {
   box-shadow: 0 18px 55px rgba(48, 43, 35, 0.1);
 }
 
-.equipment-detail-panel__visual { min-height: 360px; margin: 0; background: #eee9df; }
+.equipment-detail-panel__visual { min-height: 360px; margin: 0; background: var(--color-accent-soft); }
 .equipment-detail-panel__visual img { width: 100%; height: 100%; display: block; object-fit: cover; }
 .equipment-detail-panel__placeholder {
   width: 100%; height: 100%; display: grid; place-content: center; gap: 8px;
-  background: radial-gradient(circle at 35% 25%, #dce8ee, transparent 34%), linear-gradient(145deg, #f1eee7, #e3e8e9);
+  background: radial-gradient(circle at 35% 25%, var(--color-secondary-dark), transparent 34%), linear-gradient(145deg, var(--color-accent-soft), var(--color-background));
   color: var(--color-text-tertiary); text-align: center; font-weight: 700;
 }
 .equipment-detail-panel__placeholder span { font-size: 4rem; line-height: 1; }

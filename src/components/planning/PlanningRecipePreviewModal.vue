@@ -99,7 +99,7 @@ onBeforeUnmount(() => {
   grid-template-rows: auto minmax(0, 1fr);
   border: 1px solid rgba(255, 255, 255, 0.72);
   border-radius: 22px;
-  background: #fbf8f1;
+  background: var(--color-background);
   box-shadow: 0 30px 90px rgba(15, 23, 42, 0.28);
 }
 

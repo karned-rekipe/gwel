@@ -72,7 +72,7 @@ const remove = (): void => {
 </template>
 
 <style scoped>
-.catalog-route-detail { min-height: calc(100vh - 64px); background: #fbf8f1; }
+.catalog-route-detail { min-height: calc(100vh - 64px); background: var(--color-background); }
 .catalog-route-detail__toolbar { position: sticky; top: 61px; z-index: 20; padding: 9px clamp(18px,3vw,40px); border-bottom: 1px solid var(--color-border); background: rgba(255,255,255,.88); backdrop-filter: blur(16px); }
 .catalog-route-detail__editor { padding: clamp(18px,3vw,40px); }
 .catalog-route-detail__state { min-height: 60vh; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 32px; text-align: center; }

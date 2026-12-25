@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/keycloak-theme.yml"
       - "keycloak-theme/**"
+      - "tests/e2e/keycloakTheme.test.ts"
       - "public/brand/**"
       - "public/favicon.ico"
   push:
@@ -15,6 +16,7 @@ on:
     paths:
       - ".github/workflows/keycloak-theme.yml"
       - "keycloak-theme/**"
+      - "tests/e2e/keycloakTheme.test.ts"
       - "public/brand/**"
       - "public/favicon.ico"
 
@@ -36,9 +38,26 @@ jobs:
           context: .
           file: keycloak-theme/Dockerfile
           push: false
+          load: true
+          tags: rekipe-keycloak-theme:ci
           platforms: linux/amd64
           cache-from: type=gha,scope=keycloak-theme
           cache-to: type=gha,mode=max,scope=keycloak-theme
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Check responsive login on the packaged theme
+        timeout-minutes: 5
+        run: |
+          docker run -d --rm --name rekipe-theme-ci -p 127.0.0.1:8180:8080 \
+            -v "$PWD/keycloak-theme/dev/rekipe-theme-preview-realm.json:/opt/keycloak/data/import/rekipe-theme-preview-realm.json:ro" \
+            rekipe-keycloak-theme:ci start-dev --import-realm
+          trap 'docker stop rekipe-theme-ci' EXIT
+          curl --silent --fail --retry 55 --retry-all-errors --retry-delay 2 --max-time 4 --retry-max-time 120 \
+            http://127.0.0.1:8180/realms/rekipe-theme-preview/.well-known/openid-configuration -o /dev/null
+          npm run test:keycloak
 
   release:
     if: ${{ startsWith(github.ref, 'refs/tags/v') }}

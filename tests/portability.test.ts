@@ -1,10 +1,22 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { portabilityFailureMessage, portabilityPreview, portabilityPreviewComplete } from '../src/services/portabilityPresentation.ts'
+import { portabilityFailureMessage, portabilityPreview, portabilityPreviewComplete, portabilityRecovery } from '../src/services/portabilityPresentation.ts'
 import { portabilityGrantHeaders, trustedPortabilityDownloadUrl } from '../src/services/portabilityUrl.ts'
 
 const origin = 'https://rekipe.example.test'
 const base = '/api/tenant-portability'
+
+test('describes verified, uncertain and unstarted import domains', () => {
+  const report = { apply: { recipe: { verified: true }, shopping: { verified: false } },
+    in_progress_domain: 'shopping', not_started_domains: ['media'] }
+  assert.deepEqual(portabilityRecovery(report), {
+    verified: ['Recettes'], uncertain: 'Courses', notStarted: ['Médias'],
+  })
+  assert.deepEqual(portabilityRecovery({}), { verified: [], uncertain: null, notStarted: [] })
+  assert.deepEqual(portabilityRecovery({ previous_apply: report.apply,
+    previous_in_progress_domain: report.in_progress_domain,
+    previous_not_started_domains: report.not_started_domains }, true), portabilityRecovery(report))
+})
 
 test('explains failures without exposing internal error codes', () => {
   assert.match(portabilityFailureMessage('preview_changed'), /Analys.*à nouveau/)

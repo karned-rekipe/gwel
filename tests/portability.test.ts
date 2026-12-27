@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { portabilityFailureMessage, portabilityPreview, portabilityPreviewComplete, portabilityRecovery } from '../src/services/portabilityPresentation.ts'
+import { portabilityFailureMessage, portabilityPreview, portabilityPreviewComplete, portabilityRecovery, portabilityRetentionDate } from '../src/services/portabilityPresentation.ts'
 import { portabilityGrantHeaders, trustedPortabilityDownloadUrl } from '../src/services/portabilityUrl.ts'
 
 const origin = 'https://rekipe.example.test'
 const base = '/api/tenant-portability'
+
+test('formats a valid retention deadline and hides invalid dates', () => {
+  assert.match(portabilityRetentionDate('2026-12-28T13:24:25Z') ?? '', /décembre 2026/)
+  assert.equal(portabilityRetentionDate('not-a-date'), null)
+})
 
 test('describes verified, uncertain and unstarted import domains', () => {
   const report = { apply: { recipe: { verified: true }, shopping: { verified: false } },

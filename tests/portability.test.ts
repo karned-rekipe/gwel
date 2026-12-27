@@ -25,6 +25,9 @@ test('describes verified, uncertain and unstarted import domains', () => {
 
 test('explains failures without exposing internal error codes', () => {
   assert.match(portabilityFailureMessage('preview_changed'), /Analys.*à nouveau/)
+  assert.match(portabilityFailureMessage('membership_reference_missing'), /compte associé à une personne/)
+  assert.match(portabilityFailureMessage('membership_validation_unavailable'), /vérification des comptes/)
+  assert.match(portabilityFailureMessage('duplicate_membership_link'), /même compte/)
   assert.match(portabilityFailureMessage('import_conflicts'), /choisissez la fusion/)
   assert.match(portabilityFailureMessage('reference_missing'), /élément introuvable/)
   assert.match(portabilityFailureMessage('recipe_reference_cycle'), /en boucle/)

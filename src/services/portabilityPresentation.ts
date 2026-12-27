@@ -7,6 +7,10 @@ export const portabilityStatus: Record<string, string> = {
 
 export const portabilityFailureMessage = (code: string | null): string => {
   switch (code) {
+    case 'reference_missing':
+      return 'Une recette fait référence à un élément introuvable. Vérifiez les ingrédients, équipements, étiquettes et sous-recettes du fichier.'
+    case 'recipe_reference_cycle':
+      return 'Des sous-recettes se référencent en boucle. Corrigez leurs liens avant de réessayer.'
     case 'preview_changed':
       return 'Les données du foyer ont changé depuis l’analyse. Analysez à nouveau le fichier avant de confirmer.'
     case 'archive_too_large':

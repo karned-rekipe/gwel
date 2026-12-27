@@ -230,7 +230,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
           <legend>En cas de données déjà présentes</legend>
           <label><input v-model="strategy" type="radio" value="reject"> Refuser les conflits</label>
           <label><input v-model="strategy" type="radio" value="merge"> Fusionner et remplacer les éléments en conflit</label>
-          <label><input v-model="strategy" type="radio" value="replace_empty_tenant"> Importer uniquement dans un foyer vide</label>
+          <label><input v-model="strategy" type="radio" value="replace_empty_tenant" disabled> Importer uniquement dans un foyer vide — bientôt disponible</label>
         </fieldset>
         <p v-if="!canConfirm">L’analyse complète n’est pas disponible. L’import ne peut pas être confirmé.</p>
         <p v-else>Ces chiffres correspondent à l’analyse actuelle et seront vérifiés avant l’import.</p>

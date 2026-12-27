@@ -7,6 +7,12 @@ export const portabilityStatus: Record<string, string> = {
 
 export const portabilityFailureMessage = (code: string | null): string => {
   switch (code) {
+    case 'membership_reference_missing':
+      return 'Un compte associé à une personne n’est pas disponible dans ce foyer. Vérifiez les comptes et leurs associations avant de réessayer.'
+    case 'membership_validation_unavailable':
+      return 'La vérification des comptes est momentanément indisponible. Réessayez plus tard.'
+    case 'duplicate_membership_link':
+      return 'Plusieurs personnes sont associées au même compte. Corrigez leurs associations avant de réessayer.'
     case 'import_conflicts':
       return 'Des données existent déjà dans le foyer. Analysez à nouveau le fichier puis choisissez la fusion si vous souhaitez les modifier.'
     case 'reference_missing':

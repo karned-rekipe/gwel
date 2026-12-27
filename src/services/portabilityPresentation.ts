@@ -7,6 +7,8 @@ export const portabilityStatus: Record<string, string> = {
 
 export const portabilityFailureMessage = (code: string | null): string => {
   switch (code) {
+    case 'import_conflicts':
+      return 'Des données existent déjà dans le foyer. Analysez à nouveau le fichier puis choisissez la fusion si vous souhaitez les modifier.'
     case 'reference_missing':
       return 'Une recette fait référence à un élément introuvable. Vérifiez les ingrédients, équipements, étiquettes et sous-recettes du fichier.'
     case 'recipe_reference_cycle':

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { portabilityFailureMessage, portabilityPreview, portabilityPreviewComplete, portabilityRecovery, portabilityRetentionDate } from '../src/services/portabilityPresentation.ts'
+import { portabilityCanConfirm, portabilityFailureMessage, portabilityPreview, portabilityPreviewComplete, portabilityRecovery, portabilityRetentionDate } from '../src/services/portabilityPresentation.ts'
 import { portabilityGrantHeaders, trustedPortabilityDownloadUrl } from '../src/services/portabilityUrl.ts'
 
 const origin = 'https://rekipe.example.test'
@@ -27,6 +27,7 @@ test('explains failures without exposing internal error codes', () => {
   assert.match(portabilityFailureMessage('preview_changed'), /Analys.*à nouveau/)
   assert.match(portabilityFailureMessage('membership_reference_missing'), /compte associé à une personne/)
   assert.match(portabilityFailureMessage('membership_validation_unavailable'), /vérification des comptes/)
+  assert.match(portabilityFailureMessage('membership_remap_unavailable'), /comptes de ce fichier/)
   assert.match(portabilityFailureMessage('duplicate_membership_link'), /même compte/)
   assert.match(portabilityFailureMessage('import_conflicts'), /choisissez la fusion/)
   assert.match(portabilityFailureMessage('reference_missing'), /élément introuvable/)
@@ -68,6 +69,8 @@ test('requires complete, consistent counts for every domain before confirmation'
   } }
   const preview = portabilityPreview(report)
   assert.equal(portabilityPreviewComplete(preview), true)
+  assert.equal(portabilityCanConfirm(preview, report), true)
+  assert.equal(portabilityCanConfirm(preview, { ...report, membership_remap_required: true }), false)
   assert.deepEqual(preview[1]?.planned, { create: 1, update: 1, unchanged: 1 })
   assert.equal(portabilityPreviewComplete(portabilityPreview({ dry_run: { recipe: plan } })), false)
   assert.equal(portabilityPreviewComplete(portabilityPreview({ dry_run: { ...report.dry_run, media: { ...plan, collisions: [] } } })), false)

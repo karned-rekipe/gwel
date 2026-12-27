@@ -18,7 +18,7 @@ export const portabilityFailureMessage = (code: string | null): string => {
     case 'import_conflicts':
       return 'Des données existent déjà dans le foyer. Analysez à nouveau le fichier puis choisissez la fusion si vous souhaitez les modifier.'
     case 'reference_missing':
-      return 'Une recette fait référence à un élément introuvable. Vérifiez les ingrédients, équipements, étiquettes et sous-recettes du fichier.'
+      return 'Une recette ou un ingrédient fait référence à un élément introuvable. Vérifiez les ingrédients, leurs substitutions, les équipements, étiquettes et sous-recettes du fichier.'
     case 'recipe_reference_cycle':
       return 'Des sous-recettes se référencent en boucle. Corrigez leurs liens avant de réessayer.'
     case 'preview_changed':

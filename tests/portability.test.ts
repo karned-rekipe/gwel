@@ -31,6 +31,7 @@ test('explains failures without exposing internal error codes', () => {
   assert.match(portabilityFailureMessage('duplicate_membership_link'), /même compte/)
   assert.match(portabilityFailureMessage('import_conflicts'), /choisissez la fusion/)
   assert.match(portabilityFailureMessage('reference_missing'), /élément introuvable/)
+  assert.match(portabilityFailureMessage('reference_missing'), /substitutions/)
   assert.match(portabilityFailureMessage('recipe_reference_cycle'), /en boucle/)
   assert.match(portabilityFailureMessage('archive_invalid'), /fichier ne peut pas être vérifié/)
   assert.match(portabilityFailureMessage('archive_too_large'), /taille autorisée/)

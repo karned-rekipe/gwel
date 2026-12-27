@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import SettingsNavigation from '@/components/settings/SettingsNavigation.vue'
 import { confirmIdentity } from '@/services/auth'
 import { ApiClientError } from '@/services/http'
-import { portabilityDomainName, portabilityFailureMessage, portabilityPreview, portabilityPreviewComplete, portabilityRecovery, portabilityRetentionDate, portabilityStatus } from '@/services/portabilityPresentation'
+import { portabilityCanConfirm, portabilityDomainName, portabilityFailureMessage, portabilityPreview, portabilityRecovery, portabilityRetentionDate, portabilityStatus } from '@/services/portabilityPresentation'
 import { portabilityService, type CollisionStrategy, type PortabilityJob } from '@/services/portabilityService'
 import { useTenantSessionStore } from '@/stores/tenantSessionStore'
 
@@ -21,7 +21,8 @@ const importDialog = ref<HTMLDialogElement | null>(null)
 const strategy = ref<CollisionStrategy>('reject')
 const tenantId = computed(() => session.activeTenantId ?? '')
 const preview = computed(() => pendingImport.value ? portabilityPreview(pendingImport.value.report) : [])
-const canConfirm = computed(() => portabilityPreviewComplete(preview.value))
+const needsAccountRemap = computed(() => pendingImport.value?.report.membership_remap_required === true)
+const canConfirm = computed(() => portabilityCanConfirm(preview.value, pendingImport.value?.report ?? {}))
 const active = new Set(['queued', 'inventory', 'building', 'validating', 'applying'])
 let timer: ReturnType<typeof setInterval> | undefined
 let generation = 0
@@ -233,7 +234,8 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
           <label><input v-model="strategy" type="radio" value="merge"> Fusionner et remplacer les éléments en conflit</label>
           <label><input v-model="strategy" type="radio" value="replace_empty_tenant" disabled> Importer uniquement dans un foyer vide — bientôt disponible</label>
         </fieldset>
-        <p v-if="!canConfirm">L’analyse complète n’est pas disponible. L’import ne peut pas être confirmé.</p>
+        <p v-if="needsAccountRemap">Les comptes de ce fichier doivent être rapprochés de ceux du foyer. Cette étape n’est pas encore disponible.</p>
+        <p v-else-if="!canConfirm">L’analyse complète n’est pas disponible. L’import ne peut pas être confirmé.</p>
         <p v-else>Ces chiffres correspondent à l’analyse actuelle et seront vérifiés avant l’import.</p>
         <div class="portability__actions">
           <button class="portability__secondary" type="button" @click="closeImport">Retour</button>

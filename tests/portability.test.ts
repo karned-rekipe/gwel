@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { portabilityPreview, portabilityPreviewComplete } from '../src/services/portabilityPresentation.ts'
-import { trustedPortabilityDownloadUrl } from '../src/services/portabilityUrl.ts'
+import { portabilityGrantHeaders, trustedPortabilityDownloadUrl } from '../src/services/portabilityUrl.ts'
 
 const origin = 'https://rekipe.example.test'
 const base = '/api/tenant-portability'
 
 test('allows only the configured origin and path for authenticated downloads', () => {
-  const url = `${origin}${base}/v1/exports/id/download?expires=1&signature=abc`
+  const url = `${origin}${base}/v1/exports/id/download`
   assert.equal(trustedPortabilityDownloadUrl(url, base, origin), url)
   for (const bad of [
     'https://other.example.test/api/tenant-portability/v1/exports/id/download',
@@ -16,7 +16,17 @@ test('allows only the configured origin and path for authenticated downloads', (
     `${origin}/api/tenant-portability/../other`,
     'https://attacker:secret@rekipe.example.test/api/tenant-portability/v1/exports/id/download',
     `${origin}/api/tenant-portability/v1/exports/id/download#fragment`,
+    `${origin}/api/tenant-portability/v1/exports/id/download?signature=secret`,
   ]) assert.throws(() => trustedPortabilityDownloadUrl(bad, base, origin))
+})
+
+test('sends the signed download grant in headers', () => {
+  const signature = 'a'.repeat(64)
+  assert.deepEqual(portabilityGrantHeaders({ expires: 10, signature }), {
+    'X-Download-Expires': '10', 'X-Download-Signature': signature,
+  })
+  assert.throws(() => portabilityGrantHeaders({ expires: 0, signature }))
+  assert.throws(() => portabilityGrantHeaders({ expires: 10, signature: 'invalid' }))
 })
 
 test('requires complete, consistent counts for every domain before confirmation', () => {

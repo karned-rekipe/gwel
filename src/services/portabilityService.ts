@@ -1,6 +1,6 @@
 import { appConfig } from '@/config/env'
 import { ApiClientError, buildAuthorizedHeaders, createHttpClient } from './http'
-import { trustedPortabilityDownloadUrl } from './portabilityUrl'
+import { portabilityGrantHeaders, trustedPortabilityDownloadUrl } from './portabilityUrl'
 
 export type PortabilityKind = 'export' | 'import'
 export type CollisionStrategy = 'reject' | 'merge' | 'replace_empty_tenant'
@@ -79,10 +79,11 @@ export const portabilityService = {
     } else if (job.archive_size_bytes === null || job.archive_size_bytes > MAX_BUFFERED_DOWNLOAD_BYTES) {
       throw new Error('Cet export nécessite un navigateur capable d’enregistrer un fichier volumineux.')
     }
-    const grant = await client.post<{ url: string }>(`/v1/exports/${jobId(job.id)}/download-grant`)
+    const grant = await client.post<{ url: string, expires: number, signature: string }>(`/v1/exports/${jobId(job.id)}/download-grant`)
     const url = trustedPortabilityDownloadUrl(grant.data.url, baseUrl, window.location.origin)
     const response = await fetch(url, {
-      headers: await buildAuthorizedHeaders(), credentials: 'omit', cache: 'no-store',
+      headers: { ...await buildAuthorizedHeaders(), ...portabilityGrantHeaders(grant.data) },
+      credentials: 'omit', cache: 'no-store',
     })
     if (!response.ok) throw new ApiClientError('Le téléchargement a échoué.', response.status)
     if (handle) {

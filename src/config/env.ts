@@ -70,6 +70,10 @@ export const appConfig = {
       import.meta.env.VITE_TENANT_ACCESS_API_BASE_URL,
       '/api/tenant-access',
     ),
+    tenantPortabilityApiBaseUrl: readString(
+      import.meta.env.VITE_TENANT_PORTABILITY_API_BASE_URL,
+      '/api/tenant-portability',
+    ),
   },
 }
 

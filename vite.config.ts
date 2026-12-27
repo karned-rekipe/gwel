@@ -79,6 +79,13 @@ export default defineConfig(({ mode, command, isPreview }) => {
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api\/tenant-access/, ''),
         },
+        ...(env.VITE_TENANT_PORTABILITY_PROXY_TARGET ? {
+          '/api/tenant-portability': {
+            target: env.VITE_TENANT_PORTABILITY_PROXY_TARGET,
+            changeOrigin: true,
+            rewrite: (path: string) => path.replace(/^\/api\/tenant-portability/, ''),
+          },
+        } : {}),
         '/api/recipe-agent': {
           target: env.VITE_RECIPE_AGENT_PROXY_TARGET || 'http://127.0.0.1:8303',
           changeOrigin: true,

@@ -156,7 +156,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
     </div>
     <section class="portability__panel">
       <h2>Exporter mon foyer</h2>
-      <p>Récupérez une copie de vos données.</p>
+      <p>Récupérez une copie des données disponibles de votre foyer. Les données du chat ne sont pas incluses.</p>
       <button type="button" :disabled="busy" @click="run(() => portabilityService.createExport())">Créer un export</button>
     </section>
     <section class="portability__panel">
@@ -184,7 +184,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
                   {{ portabilityDomainName(String(entry.domain)) }} · {{ entry.object_count }} éléments
                 </li>
               </ul>
-              <p>Les mots de passe et les conversations privées sont exclus.</p>
+              <p>Les mots de passe et les données du chat ne sont pas inclus.</p>
             </details>
           </div>
           <div class="portability__actions">

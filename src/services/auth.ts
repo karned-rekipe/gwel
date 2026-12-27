@@ -220,7 +220,7 @@ const ensureFreshToken = async (): Promise<void> => {
   await refreshPromise
 }
 
-const redirectToLogin = async (): Promise<never> => {
+const redirectToLogin = async (reauthenticate = false): Promise<never> => {
   const state = randomValue()
   const verifier = randomValue(64)
   const redirectUri = currentUrlWithoutCallbackParameters()
@@ -242,6 +242,11 @@ const redirectToLogin = async (): Promise<never> => {
     code_challenge: await createPkceCodeChallenge(verifier, window.crypto.subtle ?? null),
     code_challenge_method: 'S256',
   })
+
+  if (reauthenticate) {
+    parameters.set('prompt', 'login')
+    parameters.set('max_age', '0')
+  }
 
   window.location.assign(`${keycloakEndpoint('auth')}?${parameters.toString()}`)
   return new Promise<never>(() => undefined)
@@ -327,6 +332,8 @@ export const getAccessToken = async (): Promise<string | null> => {
 
   return window.sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)
 }
+
+export const confirmIdentity = async (): Promise<never> => redirectToLogin(true)
 
 export const getCurrentIdentity = (): AccountIdentity | null => (
   accountIdentityFromToken(

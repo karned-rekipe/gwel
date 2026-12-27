@@ -133,12 +133,19 @@ Créer un fichier `.env` à la racine du projet (un `.env.example` est fourni) :
 ```env
 VITE_RECIPE_API_BASE_URL=/api/recipe
 VITE_TENANT_ACCESS_API_BASE_URL=/api/tenant-access
+VITE_TENANT_PORTABILITY_API_BASE_URL=/api/tenant-portability
 VITE_AUTH_DISABLED=false
 ```
 
 - les URLs `VITE_*_API_BASE_URL` configurent chaque domaine ;
 - le tenant actif vient de Tenant Access et du claim `rekipe_tenants` ;
 - `VITE_AUTH_DISABLED=true` est réservé au bypass local explicite.
+
+Le proxy Vite de portabilité est désactivé par défaut. Pour le tester, définir
+`VITE_TENANT_PORTABILITY_PROXY_TARGET` vers une instance dont
+l'authentification est activée et configurer son URL publique vers l'origine
+Vite suivie de `/api/tenant-portability`. Ne jamais relayer vers une instance
+utilisant le bypass local : le proxy partagerait son accès avec le navigateur.
 
 4. **Lancer le serveur de développement**
 ```bash

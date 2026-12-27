@@ -127,6 +127,15 @@ const router = createRouter({
       },
     },
     {
+      path: '/settings/data',
+      name: 'settings-data',
+      component: () => import('../views/TenantPortabilityView.vue'),
+      meta: {
+        title: 'Mes données',
+        requiresTenantAdmin: true,
+      },
+    },
+    {
       path: '/settings/groups',
       name: 'settings-groups',
       component: () => import('../views/IngredientSettingsView.vue'),

@@ -28,6 +28,11 @@ const groups = computed<SettingsGroup[]>(() => [
         icon: 'C',
         title: 'Comptes et accès',
         description: 'Gérer les comptes, les rôles et les invitations.',
+      }, {
+        to: { name: 'settings-data' },
+        icon: 'D',
+        title: 'Mes données',
+        description: 'Exporter ou importer les données de votre foyer.',
       }] : []),
       {
         to: { name: 'planning-settings-habits' },

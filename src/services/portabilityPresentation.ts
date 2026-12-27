@@ -5,6 +5,38 @@ export const portabilityStatus: Record<string, string> = {
   completed: 'Terminé', failed: 'Échec', cancelled: 'Annulé', deleting: 'Suppression', deleted: 'Supprimé',
 }
 
+export const portabilityFailureMessage = (code: string | null): string => {
+  switch (code) {
+    case 'preview_changed':
+      return 'Les données du foyer ont changé depuis l’analyse. Analysez à nouveau le fichier avant de confirmer.'
+    case 'archive_too_large':
+    case 'archive_entry_too_large':
+    case 'archive_expanded_too_large':
+      return 'Ce fichier dépasse la taille autorisée.'
+    case 'archive_too_many_entries':
+      return 'Ce fichier contient trop d’éléments pour être importé.'
+    case 'archive_invalid':
+    case 'archive_invalid_entry':
+    case 'archive_hostile_entry':
+    case 'archive_duplicate_entry':
+    case 'archive_manifest_missing':
+    case 'archive_manifest_invalid':
+    case 'archive_inventory_mismatch':
+    case 'archive_checksum_invalid':
+    case 'archive_signature_invalid':
+    case 'archive_entry_size_mismatch':
+    case 'archive_changed':
+      return 'Ce fichier ne peut pas être vérifié. Utilisez un export compatible de cette installation.'
+    case 'archive_incomplete':
+      return 'Cet export est incomplet. Créez un nouvel export avant de réessayer.'
+    case 'worker_interrupted':
+    case 'worker_interrupted_possible_writes':
+      return 'L’opération a été interrompue. Réessayez pour reprendre.'
+    default:
+      return 'L’opération n’a pas abouti. Vérifiez le fichier ou réessayez.'
+  }
+}
+
 const names: Record<string, string> = {
   'tenant-access': 'Foyer', recipe: 'Recettes', 'meal-planner': 'Planning', shopping: 'Courses', media: 'Médias',
 }

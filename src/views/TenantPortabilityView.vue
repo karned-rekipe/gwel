@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import SettingsNavigation from '@/components/settings/SettingsNavigation.vue'
 import { confirmIdentity } from '@/services/auth'
 import { ApiClientError } from '@/services/http'
-import { portabilityDomainName, portabilityPreview, portabilityPreviewComplete, portabilityStatus } from '@/services/portabilityPresentation'
+import { portabilityDomainName, portabilityFailureMessage, portabilityPreview, portabilityPreviewComplete, portabilityStatus } from '@/services/portabilityPresentation'
 import { portabilityService, type CollisionStrategy, type PortabilityJob } from '@/services/portabilityService'
 import { useTenantSessionStore } from '@/stores/tenantSessionStore'
 
@@ -175,7 +175,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
           <div>
             <strong>{{ job.kind === 'export' ? 'Export' : 'Import' }}</strong>
             <p>{{ new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(job.created_at)) }} · {{ portabilityStatus[job.status] ?? job.status }}</p>
-            <p v-if="job.status === 'failed'">L’opération n’a pas abouti. Vérifiez le fichier ou réessayez.</p>
+            <p v-if="job.status === 'failed'">{{ portabilityFailureMessage(job.error_code) }}</p>
             <p v-if="job.report.writes_may_have_occurred && job.status === 'failed'">Certaines données peuvent déjà avoir été modifiées.</p>
             <details v-if="job.kind === 'export' && job.status === 'completed' && Array.isArray(job.report.domains)">
               <summary>Contenu de l’export</summary>

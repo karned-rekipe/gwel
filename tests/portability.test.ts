@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { portabilityPreview, portabilityPreviewComplete } from '../src/services/portabilityPresentation.ts'
+import { portabilityFailureMessage, portabilityPreview, portabilityPreviewComplete } from '../src/services/portabilityPresentation.ts'
 import { portabilityGrantHeaders, trustedPortabilityDownloadUrl } from '../src/services/portabilityUrl.ts'
 
 const origin = 'https://rekipe.example.test'
 const base = '/api/tenant-portability'
+
+test('explains failures without exposing internal error codes', () => {
+  assert.match(portabilityFailureMessage('preview_changed'), /Analys.*à nouveau/)
+  assert.match(portabilityFailureMessage('archive_invalid'), /fichier ne peut pas être vérifié/)
+  assert.match(portabilityFailureMessage('archive_too_large'), /taille autorisée/)
+  assert.match(portabilityFailureMessage('worker_interrupted_possible_writes'), /interrompue/)
+  assert.doesNotMatch(portabilityFailureMessage('unexpected_internal_detail'), /unexpected_internal_detail/)
+})
 
 test('allows only the configured origin and path for authenticated downloads', () => {
   const url = `${origin}${base}/v1/exports/id/download`

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { portabilityPreview } from '../src/services/portabilityPresentation.ts'
+import { portabilityPreview, portabilityPreviewComplete } from '../src/services/portabilityPresentation.ts'
 import { trustedPortabilityDownloadUrl } from '../src/services/portabilityUrl.ts'
 
 const origin = 'https://rekipe.example.test'
@@ -19,14 +19,17 @@ test('allows only the configured origin and path for authenticated downloads', (
   ]) assert.throws(() => trustedPortabilityDownloadUrl(bad, base, origin))
 })
 
-test('shows domain counts and conflicts without inventing missing counts', () => {
-  const preview = portabilityPreview({ dry_run: {
-    recipe: { object_count: 7, collisions: [{ uuid: 'x' }], warnings: ['À vérifier'] },
-    shopping: { warnings: [] },
-  } })
-  assert.deepEqual(preview, [
-    { domain: 'Recettes', objects: 7, conflicts: 1, warnings: ['À vérifier'] },
-    { domain: 'Courses', objects: null, conflicts: null, warnings: [] },
-  ])
+test('requires complete, consistent counts for every domain before confirmation', () => {
+  const plan = { object_count: 3, planned: { create: 1, update: 1, unchanged: 1 }, collisions: [{}], warnings: [], target_state_sha256: 'a'.repeat(64) }
+  const report = { dry_run: {
+    'tenant-access': { target_version: 1, name_change: false, membership_updates: [], invitations_to_create: [], warnings: [] },
+    recipe: plan, 'meal-planner': plan, shopping: plan, media: plan,
+  } }
+  const preview = portabilityPreview(report)
+  assert.equal(portabilityPreviewComplete(preview), true)
+  assert.deepEqual(preview[1]?.planned, { create: 1, update: 1, unchanged: 1 })
+  assert.equal(portabilityPreviewComplete(portabilityPreview({ dry_run: { recipe: plan } })), false)
+  assert.equal(portabilityPreviewComplete(portabilityPreview({ dry_run: { ...report.dry_run, media: { ...plan, collisions: [] } } })), false)
+  assert.equal(portabilityPreviewComplete(portabilityPreview({ dry_run: { ...report.dry_run, recipe: { object_count: 3 } } })), false)
   assert.deepEqual(portabilityPreview({}), [])
 })

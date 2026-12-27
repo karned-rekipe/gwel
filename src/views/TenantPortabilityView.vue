@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import SettingsNavigation from '@/components/settings/SettingsNavigation.vue'
 import { confirmIdentity } from '@/services/auth'
 import { ApiClientError } from '@/services/http'
-import { portabilityDomainName, portabilityPreview, portabilityStatus } from '@/services/portabilityPresentation'
+import { portabilityDomainName, portabilityPreview, portabilityPreviewComplete, portabilityStatus } from '@/services/portabilityPresentation'
 import { portabilityService, type CollisionStrategy, type PortabilityJob } from '@/services/portabilityService'
 import { useTenantSessionStore } from '@/stores/tenantSessionStore'
 
@@ -21,6 +21,7 @@ const importDialog = ref<HTMLDialogElement | null>(null)
 const strategy = ref<CollisionStrategy>('reject')
 const tenantId = computed(() => session.activeTenantId ?? '')
 const preview = computed(() => pendingImport.value ? portabilityPreview(pendingImport.value.report) : [])
+const canConfirm = computed(() => portabilityPreviewComplete(preview.value))
 const active = new Set(['queued', 'inventory', 'building', 'validating', 'applying'])
 let timer: ReturnType<typeof setInterval> | undefined
 let generation = 0
@@ -114,7 +115,7 @@ const closeImport = (): void => {
 
 const confirmImport = async (): Promise<void> => {
   const job = pendingImport.value
-  if (!job || !tenantId.value || !preview.value.length) return
+  if (!job || !tenantId.value || !canConfirm.value) return
   if (await run(() => portabilityService.confirm(job, tenantId.value, strategy.value))) {
     closeImport()
   }
@@ -205,8 +206,10 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
         </div>
         <p>Les données ci-dessous ont été analysées. Rien n’a encore été modifié.</p>
         <ul v-if="preview.length">
-          <li v-for="item in preview" :key="item.domain">
-            <strong>{{ item.domain }}</strong> · {{ item.objects === null ? 'éléments analysés' : `${item.objects} éléments` }} · {{ item.conflicts === null ? 'conflits non détaillés' : `${item.conflicts} conflit(s)` }}
+          <li v-for="item in preview" :key="item.key">
+            <strong>{{ item.domain }}</strong><template v-if="!item.household"> · {{ item.objects === null ? 'éléments analysés' : `${item.objects} éléments` }} · {{ item.conflicts === null ? 'conflits non détaillés' : `${item.conflicts} conflit(s)` }}</template>
+            <p v-if="item.planned">{{ item.planned.create }} création(s) · {{ item.planned.update }} modification(s) en cas de fusion · {{ item.planned.unchanged }} sans changement</p>
+            <p v-if="item.household">{{ item.household.nameChange ? 'Nom du foyer modifié' : 'Nom du foyer inchangé' }} · {{ item.household.membershipUpdates }} rôle(s) modifié(s) · {{ item.household.invitations }} invitation(s)</p>
             <p v-for="warning in item.warnings" :key="warning">{{ warning }}</p>
           </li>
         </ul>
@@ -217,10 +220,11 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
           <label><input v-model="strategy" type="radio" value="merge"> Fusionner et remplacer les éléments en conflit</label>
           <label><input v-model="strategy" type="radio" value="replace_empty_tenant"> Importer uniquement dans un foyer vide</label>
         </fieldset>
-        <p>Le détail des créations et des modifications n’est pas encore disponible.</p>
+        <p v-if="!canConfirm">L’analyse complète n’est pas disponible. L’import ne peut pas être confirmé.</p>
+        <p v-else>Ces chiffres correspondent à l’analyse actuelle et seront vérifiés avant l’import.</p>
         <div class="portability__actions">
           <button class="portability__secondary" type="button" @click="closeImport">Retour</button>
-          <button type="button" :disabled="busy || !preview.length" @click="confirmImport">Confirmer l’import</button>
+          <button type="button" :disabled="busy || !canConfirm" @click="confirmImport">Confirmer l’import</button>
         </div>
     </dialog>
   </main>

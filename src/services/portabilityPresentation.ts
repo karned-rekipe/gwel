@@ -8,28 +8,49 @@ export const portabilityStatus: Record<string, string> = {
 const names: Record<string, string> = {
   'tenant-access': 'Foyer', recipe: 'Recettes', 'meal-planner': 'Planning', shopping: 'Courses', media: 'Médias',
 }
-
+const expectedDomains = Object.keys(names)
 export const portabilityDomainName = (domain: string): string => names[domain] ?? domain
 
 export interface PortabilityPreview {
+  key: string
   domain: string
   objects: number | null
   conflicts: number | null
+  planned: { create: number; update: number; unchanged: number } | null
+  household: { nameChange: boolean; membershipUpdates: number; invitations: number } | null
   warnings: string[]
+  complete: boolean
 }
 
 const record = (value: unknown): Record<string, unknown> | null =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null
+
+const count = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
 
 export const portabilityPreview = (report: Record<string, unknown>): PortabilityPreview[] => {
   const dryRun = record(report.dry_run)
   if (!dryRun) return []
   return Object.entries(dryRun).map(([domain, raw]) => {
     const item = record(raw) ?? {}
+    const rawPlan = record(item.planned)
+    const create = count(rawPlan?.create)
+    const update = count(rawPlan?.update)
+    const unchanged = count(rawPlan?.unchanged)
+    const objects = count(item.object_count)
+    const conflicts = Array.isArray(item.collisions) ? item.collisions.length : null
+    const planned = create !== null && update !== null && unchanged !== null
+      ? { create, update, unchanged } : null
+    const household = domain === 'tenant-access' && typeof item.name_change === 'boolean'
+      && Array.isArray(item.membership_updates) && Array.isArray(item.invitations_to_create)
+      && count(item.target_version) !== null && count(item.target_version)! > 0
+      ? { nameChange: item.name_change, membershipUpdates: item.membership_updates.length, invitations: item.invitations_to_create.length }
+      : null
+    const complete = household !== null || (planned !== null && objects !== null && conflicts !== null
+      && typeof item.target_state_sha256 === 'string' && /^[0-9a-f]{64}$/.test(item.target_state_sha256)
+      && create! + update! + unchanged! === objects && update === conflicts)
     return {
-      domain: portabilityDomainName(domain),
-      objects: typeof item.object_count === 'number' ? item.object_count : null,
-      conflicts: Array.isArray(item.collisions) ? item.collisions.length : null,
+      key: domain, domain: portabilityDomainName(domain), objects, conflicts, planned, household, complete,
       warnings: Array.isArray(item.warnings) ? item.warnings.map((warning): string => {
         if (typeof warning === 'string') return warning
         const detail = record(warning)
@@ -38,3 +59,7 @@ export const portabilityPreview = (report: Record<string, unknown>): Portability
     }
   })
 }
+
+export const portabilityPreviewComplete = (preview: PortabilityPreview[]): boolean =>
+  preview.length === expectedDomains.length
+  && expectedDomains.every((name) => preview.some((entry) => entry.key === name && entry.complete))

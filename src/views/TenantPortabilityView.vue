@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import SettingsNavigation from '@/components/settings/SettingsNavigation.vue'
 import { confirmIdentity } from '@/services/auth'
 import { ApiClientError } from '@/services/http'
-import { portabilityDomainName, portabilityFailureMessage, portabilityPreview, portabilityPreviewComplete, portabilityStatus } from '@/services/portabilityPresentation'
+import { portabilityDomainName, portabilityFailureMessage, portabilityPreview, portabilityPreviewComplete, portabilityRecovery, portabilityStatus } from '@/services/portabilityPresentation'
 import { portabilityService, type CollisionStrategy, type PortabilityJob } from '@/services/portabilityService'
 import { useTenantSessionStore } from '@/stores/tenantSessionStore'
 
@@ -177,6 +177,12 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
             <p>{{ new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(job.created_at)) }} · {{ portabilityStatus[job.status] ?? job.status }}</p>
             <p v-if="job.status === 'failed'">{{ portabilityFailureMessage(job.error_code) }}</p>
             <p v-if="job.report.writes_may_have_occurred && job.status === 'failed'">Certaines données peuvent déjà avoir été modifiées.</p>
+            <div v-if="job.kind === 'import' && job.status === 'failed' && job.report.writes_may_have_occurred">
+              <p v-if="portabilityRecovery(job.report).verified.length">Vérifié : {{ portabilityRecovery(job.report).verified.join(', ') }}.</p>
+              <p v-if="portabilityRecovery(job.report).uncertain">Résultat à vérifier : {{ portabilityRecovery(job.report).uncertain }}.</p>
+              <p v-if="portabilityRecovery(job.report).notStarted.length">Non commencé : {{ portabilityRecovery(job.report).notStarted.join(', ') }}.</p>
+              <p>Les modifications déjà effectuées ne sont pas annulées automatiquement. Vérifiez vos données avant une nouvelle analyse.</p>
+            </div>
             <details v-if="job.kind === 'export' && job.status === 'completed' && Array.isArray(job.report.domains)">
               <summary>Contenu de l’export</summary>
               <ul>
@@ -204,7 +210,13 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
           <span>{{ error }}</span>
           <button v-if="needsIdentity" type="button" @click="confirmIdentity">Confirmer mon identité</button>
         </div>
-        <p>Les données ci-dessous ont été analysées. Rien n’a encore été modifié.</p>
+        <p v-if="pendingImport.report.previous_writes_may_have_occurred">Une tentative précédente a pu modifier des données. La nouvelle analyse ne les annule pas.</p>
+        <p v-else>Les données ci-dessous ont été analysées. Rien n’a encore été modifié.</p>
+        <template v-if="pendingImport.report.previous_writes_may_have_occurred">
+          <p v-if="portabilityRecovery(pendingImport.report, true).verified.length">Précédemment vérifié : {{ portabilityRecovery(pendingImport.report, true).verified.join(', ') }}.</p>
+          <p v-if="portabilityRecovery(pendingImport.report, true).uncertain">Résultat précédent à vérifier : {{ portabilityRecovery(pendingImport.report, true).uncertain }}.</p>
+          <p v-if="portabilityRecovery(pendingImport.report, true).notStarted.length">Précédemment non commencé : {{ portabilityRecovery(pendingImport.report, true).notStarted.join(', ') }}.</p>
+        </template>
         <ul v-if="preview.length">
           <li v-for="item in preview" :key="item.key">
             <strong>{{ item.domain }}</strong><template v-if="!item.household"> · {{ item.objects === null ? 'éléments analysés' : `${item.objects} éléments` }} · {{ item.conflicts === null ? 'conflits non détaillés' : `${item.conflicts} conflit(s)` }}</template>

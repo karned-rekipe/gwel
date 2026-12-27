@@ -60,6 +60,21 @@ const record = (value: unknown): Record<string, unknown> | null =>
 const count = (value: unknown): number | null =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
 
+export const portabilityRecovery = (report: Record<string, unknown>, previous = false) => {
+  const prefix = previous ? 'previous_' : ''
+  const applied = record(report[`${prefix}apply`]) ?? {}
+  const current = report[`${prefix}in_progress_domain`]
+  const pending = report[`${prefix}not_started_domains`]
+  return {
+    verified: Object.entries(applied).filter(([, result]) => record(result)?.verified === true)
+      .map(([domain]) => portabilityDomainName(domain)),
+    uncertain: typeof current === 'string' ? portabilityDomainName(current) : null,
+    notStarted: Array.isArray(pending)
+      ? pending.filter((domain): domain is string => typeof domain === 'string').map(portabilityDomainName)
+      : [],
+  }
+}
+
 export const portabilityPreview = (report: Record<string, unknown>): PortabilityPreview[] => {
   const dryRun = record(report.dry_run)
   if (!dryRun) return []

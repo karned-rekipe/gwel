@@ -20,6 +20,7 @@ test('describes verified, uncertain and unstarted import domains', () => {
 
 test('explains failures without exposing internal error codes', () => {
   assert.match(portabilityFailureMessage('preview_changed'), /Analys.*à nouveau/)
+  assert.match(portabilityFailureMessage('import_conflicts'), /choisissez la fusion/)
   assert.match(portabilityFailureMessage('reference_missing'), /élément introuvable/)
   assert.match(portabilityFailureMessage('recipe_reference_cycle'), /en boucle/)
   assert.match(portabilityFailureMessage('archive_invalid'), /fichier ne peut pas être vérifié/)

@@ -49,6 +49,12 @@ const names: Record<string, string> = {
 const expectedDomains = Object.keys(names)
 export const portabilityDomainName = (domain: string): string => names[domain] ?? domain
 
+export const portabilityRetentionDate = (value: string): string | null => {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null
+    : new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' }).format(date)
+}
+
 export interface PortabilityPreview {
   key: string
   domain: string

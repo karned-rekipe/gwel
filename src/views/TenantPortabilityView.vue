@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import SettingsNavigation from '@/components/settings/SettingsNavigation.vue'
 import { confirmIdentity } from '@/services/auth'
 import { ApiClientError } from '@/services/http'
-import { portabilityDomainName, portabilityFailureMessage, portabilityPreview, portabilityPreviewComplete, portabilityRecovery, portabilityStatus } from '@/services/portabilityPresentation'
+import { portabilityDomainName, portabilityFailureMessage, portabilityPreview, portabilityPreviewComplete, portabilityRecovery, portabilityRetentionDate, portabilityStatus } from '@/services/portabilityPresentation'
 import { portabilityService, type CollisionStrategy, type PortabilityJob } from '@/services/portabilityService'
 import { useTenantSessionStore } from '@/stores/tenantSessionStore'
 
@@ -175,6 +175,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
           <div>
             <strong>{{ job.kind === 'export' ? 'Export' : 'Import' }}</strong>
             <p>{{ new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(job.created_at)) }} · {{ portabilityStatus[job.status] ?? job.status }}</p>
+            <p v-if="portabilityRetentionDate(job.expires_at)">Disponible jusqu’au {{ portabilityRetentionDate(job.expires_at) }}.</p>
             <p v-if="job.status === 'failed'">{{ portabilityFailureMessage(job.error_code) }}</p>
             <p v-if="job.report.writes_may_have_occurred && job.status === 'failed'">Certaines données peuvent déjà avoir été modifiées.</p>
             <div v-if="job.kind === 'import' && job.status === 'failed' && job.report.writes_may_have_occurred">

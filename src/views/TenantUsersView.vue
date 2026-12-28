@@ -48,6 +48,9 @@ const messageForError = (reason: unknown): string => {
     if (reason.status === 403) return 'Vous n’avez pas la permission de gérer les utilisateurs.'
     if (reason.status === 409) return reason.message || 'Cette action créerait un conflit.'
     if (reason.status === 412) return 'La liste a changé. Elle va être rechargée.'
+    if (reason.status === 503 && reason.message.includes("L'envoi est incertain")) {
+      return 'L’envoi de l’invitation est incertain. Vérifiez sa réception avant de la renvoyer.'
+    }
     if (reason.status === 503) return 'La liaison du compte est temporairement indisponible. Réessayez dans quelques instants.'
   }
   return reason instanceof Error ? reason.message : 'Une erreur inattendue est survenue.'
@@ -83,8 +86,9 @@ const runMutation = async (action: () => Promise<void>, message: string): Promis
     await load()
     return true
   } catch (reason) {
-    error.value = messageForError(reason)
-    if (reason instanceof ApiClientError && reason.status === 412) await load()
+    const message = messageForError(reason)
+    if (reason instanceof ApiClientError && (reason.status === 412 || reason.status === 503 || reason.isNetworkFailure)) await load()
+    error.value = message
     return false
   } finally {
     saving.value = false
@@ -158,6 +162,7 @@ const removeMembership = (member: TenantMembership): void => {
 }
 
 const resend = (invitation: TenantInvitation): void => {
+  if (invitation.delivery_state === 'unknown' && !window.confirm('L’envoi précédent est incertain. Vérifiez sa réception : renvoyer peut produire une deuxième notification. Continuer ?')) return
   void runMutation(
     () => tenantAccessService.resendInvitation(
       tenantId.value,
@@ -373,6 +378,7 @@ onMounted(load)
               <div>
                 <strong>{{ invitation.email }}</strong>
                 <small>{{ roleLabel(invitation.role) }} · expire le {{ new Date(invitation.expires_at).toLocaleDateString('fr-FR') }}</small>
+                <small v-if="invitation.delivery_state === 'unknown'">Envoi incertain : vérifiez la réception avant de renvoyer.</small>
               </div>
             </div>
             <div class="tenant-users__row-actions">

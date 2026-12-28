@@ -7,6 +7,8 @@ export const portabilityStatus: Record<string, string> = {
 
 export const portabilityFailureMessage = (code: string | null): string => {
   switch (code) {
+    case 'invitation_delivery_unknown':
+      return 'L’envoi d’une invitation est incertain. Vérifiez sa réception dans les comptes du foyer avant de reprendre l’import.'
     case 'membership_reference_missing':
       return 'Un compte associé à une personne n’est pas disponible dans ce foyer. Vérifiez les comptes et leurs associations avant de réessayer.'
     case 'membership_validation_unavailable':

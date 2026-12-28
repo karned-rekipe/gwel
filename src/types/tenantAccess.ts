@@ -24,6 +24,7 @@ export interface TenantInvitation {
   email: string
   role: TenantRole
   status: InvitationStatus
+  delivery_state?: 'unknown' | 'sent' | null
   expires_at: string
   created_at: string
   updated_at: string

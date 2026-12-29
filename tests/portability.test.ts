@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { portabilityCanConfirm, portabilityFailureMessage, portabilityPreview, portabilityPreviewComplete, portabilityRecovery, portabilityRetentionDate } from '../src/services/portabilityPresentation.ts'
+import { portabilityCanConfirm, portabilityExternalSigner, portabilityFailureMessage, portabilityPreview, portabilityPreviewComplete, portabilityRecovery, portabilityRetentionDate, portabilitySignerConfirmed } from '../src/services/portabilityPresentation.ts'
 import { portabilityGrantHeaders, trustedPortabilityDownloadUrl } from '../src/services/portabilityUrl.ts'
 
 const origin = 'https://rekipe.example.test'
@@ -99,4 +99,20 @@ test('shows the full collision count for a bounded, consistent sample', () => {
   assert.equal(portabilityPreview({ dry_run: { media: { ...media, collisions_truncated: false } } })[0]?.complete, false)
   assert.equal(portabilityPreview({ dry_run: { media: { ...media, collision_count: 99 } } })[0]?.complete, false)
   assert.equal(portabilityPreview({ dry_run: { media: { ...media, collisions: [] } } })[0]?.complete, false)
+})
+
+
+test('requires a valid fingerprint for an explicitly trusted external signer', () => {
+  const fingerprint = 'a'.repeat(64)
+  assert.deepEqual(portabilityExternalSigner({ signature: { algorithm: 'Ed25519', external: true, fingerprint } }),
+    { external: true, fingerprint })
+  assert.deepEqual(portabilityExternalSigner({ signature: { algorithm: 'Ed25519', external: true, fingerprint: 'invalid' } }),
+    { external: true, fingerprint: null })
+  assert.deepEqual(portabilityExternalSigner({ signature: { algorithm: 'HMAC-SHA256', external: false } }),
+    { external: false, fingerprint: null })
+  const external = { signature: { algorithm: 'Ed25519', external: true, fingerprint } }
+  assert.equal(portabilitySignerConfirmed(external, false), false)
+  assert.equal(portabilitySignerConfirmed(external, true), true)
+  assert.equal(portabilitySignerConfirmed({ signature: { ...external.signature, fingerprint: 'invalid' } }, true), false)
+  assert.equal(portabilitySignerConfirmed({}, false), true)
 })

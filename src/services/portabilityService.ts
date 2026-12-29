@@ -42,18 +42,22 @@ export const portabilityService = {
   async createExport(): Promise<PortabilityJob> {
     return (await client.post<PortabilityJob>('/v1/exports')).data
   },
-  async upload(file: File): Promise<PortabilityJob> {
+  async signingKey(): Promise<{ algorithm: string, public_key: string, fingerprint: string }> {
+    return (await client.get<{ algorithm: string, public_key: string, fingerprint: string }>('/v1/signing-key')).data
+  },
+  async upload(file: File, trustedPublicKey?: string): Promise<PortabilityJob> {
     return (await client.post<PortabilityJob>('/v1/imports', file, {
-      headers: { 'Content-Type': 'application/gzip' },
+      headers: { 'Content-Type': 'application/gzip', ...(trustedPublicKey ? { 'X-Rekipe-Trusted-Signing-Key': trustedPublicKey } : {}) },
       timeout: 0,
     })).data
   },
-  async confirm(job: PortabilityJob, tenantId: string, strategy: CollisionStrategy): Promise<void> {
+  async confirm(job: PortabilityJob, tenantId: string, strategy: CollisionStrategy, signerFingerprint?: string): Promise<void> {
     if (!job.archive_sha256) throw new Error('L’archive doit être analysée avant confirmation.')
     await client.post(`/v1/imports/${jobId(job.id)}/confirm`, {
       collision_strategy: strategy,
       confirmation: `IMPORT ${tenantId} ${job.archive_sha256}`,
       expected_archive_sha256: job.archive_sha256,
+      ...(signerFingerprint ? { expected_signer_fingerprint: signerFingerprint } : {}),
     })
   },
   async cancel(job: PortabilityJob): Promise<void> {

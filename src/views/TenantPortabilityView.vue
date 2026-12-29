@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import SettingsNavigation from '@/components/settings/SettingsNavigation.vue'
 import { confirmIdentity } from '@/services/auth'
 import { ApiClientError } from '@/services/http'
-import { portabilityCanConfirm, portabilityDomainName, portabilityEmptyImportReady, portabilityFailureMessage, portabilityPreview, portabilityRecovery, portabilityRetentionDate, portabilityStatus } from '@/services/portabilityPresentation'
+import { portabilityCanConfirm, portabilityDomainName, portabilityEmptyImportReady, portabilityExternalSigner, portabilityFailureMessage, portabilityPreview, portabilityRecovery, portabilityRetentionDate, portabilitySignerConfirmed, portabilityStatus } from '@/services/portabilityPresentation'
 import { portabilityService, type CollisionStrategy, type PortabilityJob } from '@/services/portabilityService'
 import { useTenantSessionStore } from '@/stores/tenantSessionStore'
 
@@ -16,6 +16,10 @@ const busy = ref(false)
 const error = ref('')
 const needsIdentity = ref(false)
 const file = ref<File | null>(null)
+const externalSource = ref(false)
+const sourceKey = ref('')
+const signingKey = ref<{ algorithm: string, public_key: string, fingerprint: string } | null>(null)
+const signerAcknowledged = ref(false)
 const pendingImport = ref<PortabilityJob | null>(null)
 const importDialog = ref<HTMLDialogElement | null>(null)
 const strategy = ref<CollisionStrategy>('reject')
@@ -23,7 +27,10 @@ const tenantId = computed(() => session.activeTenantId ?? '')
 const preview = computed(() => pendingImport.value ? portabilityPreview(pendingImport.value.report) : [])
 const needsAccountRemap = computed(() => pendingImport.value?.report.membership_remap_required === true)
 const emptyImportReady = computed(() => portabilityEmptyImportReady(pendingImport.value?.report ?? {}))
-const canConfirm = computed(() => portabilityCanConfirm(preview.value, pendingImport.value?.report ?? {}, strategy.value))
+const signer = computed(() => portabilityExternalSigner(pendingImport.value?.report ?? {}))
+const sourceKeyValid = computed(() => /^[A-Za-z0-9_-]{43}$/.test(sourceKey.value.trim()))
+const canConfirm = computed(() => portabilityCanConfirm(preview.value, pendingImport.value?.report ?? {}, strategy.value)
+  && portabilitySignerConfirmed(pendingImport.value?.report ?? {}, signerAcknowledged.value))
 const active = new Set(['queued', 'inventory', 'building', 'validating', 'applying'])
 let timer: ReturnType<typeof setInterval> | undefined
 let generation = 0
@@ -100,11 +107,18 @@ const chooseFile = (event: Event): void => {
 const upload = async (): Promise<void> => {
   if (!file.value) return
   const selected = file.value
-  if (await run(() => portabilityService.upload(selected))) file.value = null
+  const key = externalSource.value ? sourceKey.value.trim() : undefined
+  if (externalSource.value && !sourceKeyValid.value) return
+  if (await run(() => portabilityService.upload(selected, key))) {
+    file.value = null
+    sourceKey.value = ''
+    externalSource.value = false
+  }
 }
 
 const openImport = async (job: PortabilityJob): Promise<void> => {
   strategy.value = 'reject'
+  signerAcknowledged.value = false
   pendingImport.value = job
   await nextTick()
   importDialog.value?.showModal()
@@ -118,7 +132,7 @@ const closeImport = (): void => {
 const confirmImport = async (): Promise<void> => {
   const job = pendingImport.value
   if (!job || !tenantId.value || !canConfirm.value) return
-  if (await run(() => portabilityService.confirm(job, tenantId.value, strategy.value))) {
+  if (await run(() => portabilityService.confirm(job, tenantId.value, strategy.value, signer.value.external ? signer.value.fingerprint ?? undefined : undefined))) {
     closeImport()
   }
 }
@@ -134,6 +148,9 @@ watch(tenantId, () => {
   hasMore.value = false
   pendingImport.value = null
   file.value = null
+  sourceKey.value = ''
+  externalSource.value = false
+  signingKey.value = null
   if (tenantId.value) void load()
 })
 onMounted(() => {
@@ -160,13 +177,24 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
       <h2>Exporter mon foyer</h2>
       <p>Récupérez une copie des données disponibles de votre foyer. Les données du chat ne sont pas incluses.</p>
       <button type="button" :disabled="busy" @click="run(() => portabilityService.createExport())">Créer un export</button>
+      <button class="portability__secondary" type="button" :disabled="busy" @click="run(async () => { signingKey = await portabilityService.signingKey() })">Clé de cette installation</button>
+      <div v-if="signingKey">
+        <p>Pour importer ailleurs, transmettez cette clé par un canal indépendant du fichier.</p>
+        <label>Clé publique <input :value="signingKey.public_key" readonly></label>
+        <p>Empreinte : <code>{{ signingKey.fingerprint }}</code></p>
+      </div>
     </section>
     <section class="portability__panel">
       <h2>Importer des données</h2>
       <p>Le fichier sera analysé avant toute modification.</p>
+      <label><input v-model="externalSource" type="checkbox"> Ce fichier vient d’une autre installation ou d’un autre outil</label>
+      <div v-if="externalSource">
+        <label>Clé publique de la source <input v-model="sourceKey" type="text" autocomplete="off" spellcheck="false"></label>
+        <p>Obtenez cette clé directement auprès de la source, par un autre canal que le fichier.</p>
+      </div>
       <div class="portability__upload">
         <label>Fichier d’export <input type="file" accept=".gz,.tgz,application/gzip" @change="chooseFile"></label>
-        <button type="button" :disabled="busy || !file" @click="upload">Analyser le fichier</button>
+        <button type="button" :disabled="busy || !file || (externalSource && !sourceKeyValid)" @click="upload">Analyser le fichier</button>
       </div>
     </section>
     <section class="portability__panel" aria-labelledby="portability-jobs">
@@ -237,7 +265,11 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
         </fieldset>
         <p v-if="strategy === 'replace_empty_tenant' && emptyImportReady">Votre compte administrateur sera conservé. Les autres personnes seront invitées et les réglages du fichier seront appliqués.</p>
         <p v-else-if="needsAccountRemap">Pour rapprocher les comptes de ce fichier, choisissez l’import dans un foyer neuf si cette option est disponible.</p>
-        <p v-else-if="!canConfirm">L’analyse complète n’est pas disponible. L’import ne peut pas être confirmé.</p>
+        <div v-if="signer.external">
+          <p>Empreinte de la source : <code>{{ signer.fingerprint ?? 'indisponible' }}</code></p>
+          <label><input v-model="signerAcknowledged" type="checkbox" :disabled="!signer.fingerprint"> J’ai comparé cette empreinte avec celle transmise séparément par la source.</label>
+        </div>
+        <p v-if="!canConfirm">L’analyse complète et la vérification de la source sont nécessaires pour confirmer l’import.</p>
         <p v-else>Ces chiffres correspondent à l’analyse actuelle et seront vérifiés avant l’import.</p>
         <div class="portability__actions">
           <button class="portability__secondary" type="button" @click="closeImport">Retour</button>
@@ -253,6 +285,8 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 h1 { margin: 0; font-size: clamp(2rem, 5vw, 3rem); letter-spacing: -.04em; }
 h2 { margin: 0; font-size: 1.15rem; }
 p { color: var(--color-text-secondary); line-height: 1.5; }
+code { overflow-wrap: anywhere; }
+.portability__panel input[type="text"], .portability__panel input[readonly] { max-width: 100%; width: 100%; }
 .portability__panel { padding: 22px; margin: 14px 0; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .portability__row, .portability__job, .portability__upload, .portability__actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .portability__upload label { display: grid; gap: 8px; }

@@ -11,6 +11,8 @@ export const portabilityFailureMessage = (code: string | null): string => {
       return 'L’envoi d’une invitation est incertain. Vérifiez sa réception dans les comptes du foyer avant de reprendre l’import.'
     case 'membership_reference_missing':
       return 'Un compte associé à une personne n’est pas disponible dans ce foyer. Vérifiez les comptes et leurs associations avant de réessayer.'
+    case 'reference_audit_unavailable':
+      return 'Les données ont été importées mais la vérification des liens est momentanément indisponible. Analysez à nouveau avant de reprendre.'
     case 'membership_validation_unavailable':
       return 'La vérification des comptes est momentanément indisponible. Réessayez plus tard.'
     case 'membership_remap_unavailable':
@@ -95,6 +97,11 @@ export const portabilityExternalSigner = (report: Record<string, unknown>): { ex
 export const portabilitySignerConfirmed = (report: Record<string, unknown>, acknowledged: boolean): boolean => {
   const signer = portabilityExternalSigner(report)
   return !signer.external || (signer.fingerprint !== null && acknowledged)
+}
+
+export const portabilityReferenceAudit = (report: Record<string, unknown>): 'verified' | 'unresolved' | null => {
+  const audit = record(report.reference_audit)
+  return audit?.status === 'verified' || audit?.status === 'unresolved' ? audit.status : null
 }
 
 export const portabilityRecovery = (report: Record<string, unknown>, previous = false) => {

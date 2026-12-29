@@ -85,3 +85,18 @@ test('requires complete, consistent counts for every domain before confirmation'
   assert.equal(portabilityPreviewComplete(portabilityPreview({ dry_run: { ...report.dry_run, recipe: { object_count: 3 } } })), false)
   assert.deepEqual(portabilityPreview({}), [])
 })
+
+
+test('shows the full collision count for a bounded, consistent sample', () => {
+  const sample = Array.from({ length: 100 }, () => ({}))
+  const media = { object_count: 150, planned: { create: 0, update: 150, unchanged: 0 },
+    collisions: sample, collision_count: 150, collisions_truncated: true,
+    warnings: ['Liste limitée'], target_state_sha256: 'a'.repeat(64) }
+  const preview = portabilityPreview({ dry_run: { media } })[0]!
+  assert.equal(preview.conflicts, 150)
+  assert.equal(preview.complete, true)
+  assert.deepEqual(preview.warnings, ['Liste limitée'])
+  assert.equal(portabilityPreview({ dry_run: { media: { ...media, collisions_truncated: false } } })[0]?.complete, false)
+  assert.equal(portabilityPreview({ dry_run: { media: { ...media, collision_count: 99 } } })[0]?.complete, false)
+  assert.equal(portabilityPreview({ dry_run: { media: { ...media, collisions: [] } } })[0]?.complete, false)
+})

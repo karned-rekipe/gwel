@@ -109,7 +109,14 @@ export const portabilityPreview = (report: Record<string, unknown>): Portability
     const update = count(rawPlan?.update)
     const unchanged = count(rawPlan?.unchanged)
     const objects = count(item.object_count)
-    const conflicts = Array.isArray(item.collisions) ? item.collisions.length : null
+    const collisionSample = Array.isArray(item.collisions) ? item.collisions.length : null
+    const hasCollisionTotal = item.collision_count != null || item.collisions_truncated != null
+    const total = hasCollisionTotal ? count(item.collision_count) : collisionSample
+    const conflicts = collisionSample !== null && total !== null
+      && (!hasCollisionTotal || (typeof item.collisions_truncated === 'boolean'
+        && item.collisions_truncated === (total > collisionSample)
+        && total >= collisionSample && (!item.collisions_truncated || collisionSample > 0)))
+      ? total : null
     const planned = create !== null && update !== null && unchanged !== null
       ? { create, update, unchanged } : null
     const household = domain === 'tenant-access' && typeof item.name_change === 'boolean'

@@ -73,6 +73,12 @@ test('requires complete, consistent counts for every domain before confirmation'
   assert.equal(portabilityPreviewComplete(preview), true)
   assert.equal(portabilityCanConfirm(preview, report), true)
   assert.equal(portabilityCanConfirm(preview, { ...report, membership_remap_required: true }), false)
+  const ready = { ...report, membership_remap_required: true,
+    empty_import_preflight: { domains_ready: true, blocked_domains: [] } }
+  assert.equal(portabilityCanConfirm(preview, ready, 'replace_empty_tenant'), true)
+  assert.equal(portabilityCanConfirm(preview, ready, 'merge'), false)
+  assert.equal(portabilityCanConfirm(preview, { ...ready, empty_import_preflight: { domains_ready: true, blocked_domains: ['media'] } }, 'replace_empty_tenant'), false)
+  assert.equal(portabilityCanConfirm(preview, report, 'replace_empty_tenant'), false)
   assert.deepEqual(preview[1]?.planned, { create: 1, update: 1, unchanged: 1 })
   assert.equal(portabilityPreviewComplete(portabilityPreview({ dry_run: { recipe: plan } })), false)
   assert.equal(portabilityPreviewComplete(portabilityPreview({ dry_run: { ...report.dry_run, media: { ...plan, collisions: [] } } })), false)

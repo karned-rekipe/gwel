@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import SettingsNavigation from '@/components/settings/SettingsNavigation.vue'
 import { confirmIdentity } from '@/services/auth'
 import { ApiClientError } from '@/services/http'
-import { portabilityCanConfirm, portabilityDomainName, portabilityFailureMessage, portabilityPreview, portabilityRecovery, portabilityRetentionDate, portabilityStatus } from '@/services/portabilityPresentation'
+import { portabilityCanConfirm, portabilityDomainName, portabilityEmptyImportReady, portabilityFailureMessage, portabilityPreview, portabilityRecovery, portabilityRetentionDate, portabilityStatus } from '@/services/portabilityPresentation'
 import { portabilityService, type CollisionStrategy, type PortabilityJob } from '@/services/portabilityService'
 import { useTenantSessionStore } from '@/stores/tenantSessionStore'
 
@@ -22,7 +22,8 @@ const strategy = ref<CollisionStrategy>('reject')
 const tenantId = computed(() => session.activeTenantId ?? '')
 const preview = computed(() => pendingImport.value ? portabilityPreview(pendingImport.value.report) : [])
 const needsAccountRemap = computed(() => pendingImport.value?.report.membership_remap_required === true)
-const canConfirm = computed(() => portabilityCanConfirm(preview.value, pendingImport.value?.report ?? {}))
+const emptyImportReady = computed(() => portabilityEmptyImportReady(pendingImport.value?.report ?? {}))
+const canConfirm = computed(() => portabilityCanConfirm(preview.value, pendingImport.value?.report ?? {}, strategy.value))
 const active = new Set(['queued', 'inventory', 'building', 'validating', 'applying'])
 let timer: ReturnType<typeof setInterval> | undefined
 let generation = 0
@@ -232,9 +233,10 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
           <legend>En cas de données déjà présentes</legend>
           <label><input v-model="strategy" type="radio" value="reject"> Refuser les conflits</label>
           <label><input v-model="strategy" type="radio" value="merge"> Fusionner et remplacer les éléments en conflit</label>
-          <label><input v-model="strategy" type="radio" value="replace_empty_tenant" disabled> Importer uniquement dans un foyer vide — bientôt disponible</label>
+          <label><input v-model="strategy" type="radio" value="replace_empty_tenant" :disabled="!emptyImportReady"> Importer dans ce foyer neuf</label>
         </fieldset>
-        <p v-if="needsAccountRemap">Les comptes de ce fichier doivent être rapprochés de ceux du foyer. Cette étape n’est pas encore disponible.</p>
+        <p v-if="strategy === 'replace_empty_tenant' && emptyImportReady">Votre compte administrateur sera conservé. Les autres personnes seront invitées et les réglages du fichier seront appliqués.</p>
+        <p v-else-if="needsAccountRemap">Pour rapprocher les comptes de ce fichier, choisissez l’import dans un foyer neuf si cette option est disponible.</p>
         <p v-else-if="!canConfirm">L’analyse complète n’est pas disponible. L’import ne peut pas être confirmé.</p>
         <p v-else>Ces chiffres correspondent à l’analyse actuelle et seront vérifiés avant l’import.</p>
         <div class="portability__actions">

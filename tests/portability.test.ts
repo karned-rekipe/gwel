@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { portabilityCanConfirm, portabilityExternalSigner, portabilityFailureMessage, portabilityPreview, portabilityPreviewComplete, portabilityRecovery, portabilityRetentionDate, portabilitySignerConfirmed } from '../src/services/portabilityPresentation.ts'
+import { portabilityCanConfirm, portabilityExternalSigner, portabilityFailureMessage, portabilityPreview, portabilityPreviewComplete, portabilityRecovery, portabilityReferenceAudit, portabilityRetentionDate, portabilitySignerConfirmed } from '../src/services/portabilityPresentation.ts'
 import { portabilityGrantHeaders, trustedPortabilityDownloadUrl } from '../src/services/portabilityUrl.ts'
 
 const origin = 'https://rekipe.example.test'
@@ -115,4 +115,17 @@ test('requires a valid fingerprint for an explicitly trusted external signer', (
   assert.equal(portabilitySignerConfirmed(external, true), true)
   assert.equal(portabilitySignerConfirmed({ signature: { ...external.signature, fingerprint: 'invalid' } }, true), false)
   assert.equal(portabilitySignerConfirmed({}, false), true)
+})
+
+
+test('shows verified or unresolved target reference audit without inventing results', () => {
+  assert.equal(portabilityReferenceAudit({ reference_audit: { status: 'verified' } }), 'verified')
+  assert.equal(portabilityReferenceAudit({ reference_audit: { status: 'unresolved' } }), 'unresolved')
+  assert.equal(portabilityReferenceAudit({ reference_audit: { status: 'other' } }), null)
+  assert.equal(portabilityReferenceAudit({}), null)
+})
+
+
+test('explains that a failed reference check may follow an import', () => {
+  assert.match(portabilityFailureMessage('reference_audit_unavailable'), /données ont été importées/)
 })

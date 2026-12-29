@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import SettingsNavigation from '@/components/settings/SettingsNavigation.vue'
 import { confirmIdentity } from '@/services/auth'
 import { ApiClientError } from '@/services/http'
-import { portabilityCanConfirm, portabilityDomainName, portabilityEmptyImportReady, portabilityExternalSigner, portabilityFailureMessage, portabilityPreview, portabilityRecovery, portabilityRetentionDate, portabilitySignerConfirmed, portabilityStatus } from '@/services/portabilityPresentation'
+import { portabilityCanConfirm, portabilityDomainName, portabilityEmptyImportReady, portabilityExternalSigner, portabilityFailureMessage, portabilityPreview, portabilityRecovery, portabilityReferenceAudit, portabilityRetentionDate, portabilitySignerConfirmed, portabilityStatus } from '@/services/portabilityPresentation'
 import { portabilityService, type CollisionStrategy, type PortabilityJob } from '@/services/portabilityService'
 import { useTenantSessionStore } from '@/stores/tenantSessionStore'
 
@@ -207,6 +207,8 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
             <p>{{ new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(job.created_at)) }} · {{ portabilityStatus[job.status] ?? job.status }}</p>
             <p v-if="portabilityRetentionDate(job.expires_at)">Disponible jusqu’au {{ portabilityRetentionDate(job.expires_at) }}.</p>
             <p v-if="job.status === 'failed'">{{ portabilityFailureMessage(job.error_code) }}</p>
+            <p v-if="job.kind === 'import' && job.status === 'completed' && portabilityReferenceAudit(job.report) === 'verified'">Les liens contrôlés du planning, des courses et des images internes ont été relus.</p>
+            <p v-else-if="job.kind === 'import' && job.status === 'completed' && portabilityReferenceAudit(job.report) === 'unresolved'">Certaines références du foyer sont absentes. Vos données et votre historique ont été conservés.</p>
             <p v-if="job.report.writes_may_have_occurred && job.status === 'failed'">Certaines données peuvent déjà avoir été modifiées.</p>
             <div v-if="job.kind === 'import' && job.status === 'failed' && job.report.writes_may_have_occurred">
               <p v-if="portabilityRecovery(job.report).verified.length">Vérifié : {{ portabilityRecovery(job.report).verified.join(', ') }}.</p>

@@ -14,7 +14,9 @@ export const portabilityFailureMessage = (code: string | null): string => {
     case 'membership_validation_unavailable':
       return 'La vérification des comptes est momentanément indisponible. Réessayez plus tard.'
     case 'membership_remap_unavailable':
-      return 'Les comptes de ce fichier doivent être rapprochés de ceux du foyer. Cette étape n’est pas encore disponible.'
+      return 'Les comptes de ce fichier doivent être rapprochés de ceux du foyer. Choisissez un foyer neuf si les conditions sont réunies.'
+    case 'empty_import_preflight_failed':
+      return 'Ce foyer ne peut pas recevoir cet import. Vérifiez son contenu et analysez à nouveau le fichier.'
     case 'duplicate_membership_link':
       return 'Plusieurs personnes sont associées au même compte. Corrigez leurs associations avant de réessayer.'
     case 'import_conflicts':
@@ -133,5 +135,14 @@ export const portabilityPreviewComplete = (preview: PortabilityPreview[]): boole
   preview.length === expectedDomains.length
   && expectedDomains.every((name) => preview.some((entry) => entry.key === name && entry.complete))
 
-export const portabilityCanConfirm = (preview: PortabilityPreview[], report: Record<string, unknown>): boolean =>
-  report.membership_remap_required !== true && portabilityPreviewComplete(preview)
+export const portabilityEmptyImportReady = (report: Record<string, unknown>): boolean => {
+  const preflight = record(report.empty_import_preflight)
+  return preflight?.domains_ready === true && Array.isArray(preflight.blocked_domains)
+    && preflight.blocked_domains.length === 0
+}
+
+export const portabilityCanConfirm = (
+  preview: PortabilityPreview[], report: Record<string, unknown>, strategy = 'reject',
+): boolean => portabilityPreviewComplete(preview) && (strategy === 'replace_empty_tenant'
+  ? portabilityEmptyImportReady(report)
+  : report.membership_remap_required !== true)

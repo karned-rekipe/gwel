@@ -84,6 +84,19 @@ const record = (value: unknown): Record<string, unknown> | null =>
 const count = (value: unknown): number | null =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
 
+export const portabilityExternalSigner = (report: Record<string, unknown>): { external: boolean, fingerprint: string | null } => {
+  const signature = record(report.signature)
+  if (signature?.external !== true) return { external: false, fingerprint: null }
+  const fingerprint = signature.algorithm === 'Ed25519' && typeof signature.fingerprint === 'string'
+    && /^[0-9a-f]{64}$/.test(signature.fingerprint) ? signature.fingerprint : null
+  return { external: true, fingerprint }
+}
+
+export const portabilitySignerConfirmed = (report: Record<string, unknown>, acknowledged: boolean): boolean => {
+  const signer = portabilityExternalSigner(report)
+  return !signer.external || (signer.fingerprint !== null && acknowledged)
+}
+
 export const portabilityRecovery = (report: Record<string, unknown>, previous = false) => {
   const prefix = previous ? 'previous_' : ''
   const applied = record(report[`${prefix}apply`]) ?? {}

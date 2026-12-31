@@ -7,7 +7,7 @@ import {
   type PreparationTaskPlacement,
 } from '@/components/planning/preparationTaskPlacement'
 import type { HouseholdMember } from '@/types/householdMember'
-import type { MealPlanRead, MealSlot, SlotPatchOperation } from '@/types/mealPlan'
+import type { MealItemRef, MealPlanRead, MealSlot, SlotPatchOperation } from '@/types/mealPlan'
 
 const props = defineProps<{
   plan: MealPlanRead
@@ -19,6 +19,7 @@ const props = defineProps<{
   usesNamedMembers?: boolean
   loading?: boolean
   readonly?: boolean
+  refreshRecipe?: (item: MealItemRef) => Promise<void>
 }>()
 
 const emit = defineEmits<{
@@ -330,6 +331,7 @@ onMounted(() => {
               :household-members="householdMembers"
               :uses-named-members="usesNamedMembers"
               :available-slot-rows="availableSlotRows"
+              :refresh-recipe="refreshRecipe"
               @patch="emit('patch', $event)"
               @routine-changed="emit('routineChanged')"
             />

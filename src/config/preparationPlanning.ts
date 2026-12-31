@@ -3,4 +3,4 @@
  * target meal. This first version is deliberately centralized so a future
  * tenant preference can replace it without changing the placement algorithm.
  */
-export const SAME_MEAL_PREPARATION_THRESHOLD_MINUTES = 60
+export const SAME_MEAL_PREPARATION_THRESHOLD_MINUTES = 90

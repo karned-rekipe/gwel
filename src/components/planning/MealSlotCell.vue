@@ -807,13 +807,15 @@ const addNote = (): void => {
           </header>
 
           <div v-if="!isModalSubviewOpen" class="meal-slot-modal__overview">
-            <section v-if="preparationTasks.length" class="meal-slot-modal__card" aria-label="Préparations à prévoir">
+            <section class="meal-slot-modal__card meal-slot-modal__preparation-card" aria-label="Préparations à prévoir">
               <header class="meal-slot-modal__card-header">
                 <h4>À préparer</h4>
               </header>
               <MealSlotPreparationTasks
+                v-if="preparationTasks.length"
                 :placements="preparationTasks"
               />
+              <p v-else class="meal-slot-modal__empty-preparations">Aucune préparation à prévoir.</p>
             </section>
 
             <section class="meal-slot-modal__card meal-slot-modal__people-card" aria-label="À table">
@@ -1583,7 +1585,20 @@ const addNote = (): void => {
 
 .meal-slot-modal__overview {
   grid-template-columns: minmax(280px, 0.72fr) minmax(520px, 1.55fr);
+  grid-template-areas: 'preparation menu' 'people menu';
+  grid-template-rows: auto auto;
+  align-content: start;
   align-items: start;
+}
+
+.meal-slot-modal__preparation-card { grid-area: preparation; }
+.meal-slot-modal__people-card { grid-area: people; }
+.meal-slot-modal__menu-card { grid-area: menu; }
+
+.meal-slot-modal__empty-preparations {
+  margin: 12px 0 0;
+  color: var(--color-text-tertiary);
+  font-size: 0.82rem;
 }
 
 .meal-slot-modal__subview {
@@ -2295,6 +2310,8 @@ const addNote = (): void => {
 @media (max-width: 980px) {
   .meal-slot-modal__overview {
     grid-template-columns: 1fr;
+    grid-template-areas: 'preparation' 'people' 'menu';
+    grid-template-rows: auto;
   }
 
   .meal-slot-modal__people-card :deep(.member-pill-list__age) {

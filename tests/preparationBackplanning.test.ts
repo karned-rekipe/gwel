@@ -60,7 +60,7 @@ test('projects preparation information into the relevant planning meals', async 
   assert.match(grid, /:preparation-tasks="preparationTasksFor\(day\.date, slotCode\)"/)
   assert.match(cell, /MealSlotPreparationTasks/)
   assert.match(cell, /À préparer/)
-  assert.match(config, /SAME_MEAL_PREPARATION_THRESHOLD_MINUTES = 60/)
+  assert.match(config, /SAME_MEAL_PREPARATION_THRESHOLD_MINUTES = 90/)
 })
 
 test('configures local meal times and the household IANA timezone', async () => {

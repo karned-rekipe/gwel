@@ -38,16 +38,13 @@ const project = (tasks: PreparationTask[], sameMealThresholdMinutes?: number) =>
   })
 )
 
-test('keeps a preparation starting exactly one hour before service on the target meal', () => {
-  assert.equal(SAME_MEAL_PREPARATION_THRESHOLD_MINUTES, 60)
+test('hides the steps of an occurrence starting exactly 90 minutes before service', () => {
+  assert.equal(SAME_MEAL_PREPARATION_THRESHOLD_MINUTES, 90)
 
-  const task = preparationTask({ uuid: 'mushrooms' })
+  const task = preparationTask({ uuid: 'mushrooms', scheduled_at: '2026-12-16T09:30:00.000Z' })
   const placements = project([task])
 
-  assert.deepEqual(placements.get('2026-12-16:lunch'), [{
-    task,
-    kind: 'target_meal',
-  }])
+  assert.equal(placements.size, 0)
 })
 
 test('projects longer preparations onto the latest preceding visible meal', () => {
@@ -90,9 +87,16 @@ test('allows the centralized threshold to be replaced by a future tenant prefere
     calculated_scheduled_at: '2026-12-16T09:45:00.000Z',
   })
 
-  assert.equal(project([task]).get('2026-12-16:lunch'), undefined)
-  assert.equal(project([task]).get('2026-12-15:dinner')?.[0]?.kind, 'previous_meal')
-  assert.equal(project([task], 90).get('2026-12-16:lunch')?.[0]?.kind, 'target_meal')
+  assert.equal(project([task]).size, 0)
+  assert.equal(project([task], 60).get('2026-12-15:dinner')?.[0]?.kind, 'previous_meal')
+})
+
+test('does not let a long preparation reveal steps of another occurrence of the same recipe', () => {
+  const long = preparationTask({ uuid: 'long', source_meal_item_uuid: 'item-long', scheduled_at: '2026-12-15T19:30:00.000Z' })
+  const short = preparationTask({ uuid: 'short', source_meal_item_uuid: 'item-short' })
+  const placements = project([long, short])
+  assert.equal(placements.get('2026-12-16:lunch'), undefined)
+  assert.equal(placements.get('2026-12-15:dinner')?.[0]?.task.uuid, 'long')
 })
 
 test('omits cancelled tasks and tasks without a preceding visible meal', () => {
@@ -109,8 +113,8 @@ test('omits cancelled tasks and tasks without a preceding visible meal', () => {
 test('never reuses the target meal for a preparation beyond the threshold', () => {
   const lateTarget = preparationTask({
     uuid: 'late-target',
-    scheduled_at: '2026-12-16T19:30:00.000Z',
-    calculated_scheduled_at: '2026-12-16T19:30:00.000Z',
+    scheduled_at: '2026-12-16T19:29:00.000Z',
+    calculated_scheduled_at: '2026-12-16T19:29:00.000Z',
     target_meal_at: '2026-12-16T21:00:00.000Z',
     target_slot_code: 'dinner',
   })

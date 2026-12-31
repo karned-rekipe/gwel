@@ -27,7 +27,7 @@ test('shows only real recipe and ingredient images as planning thumbnails', asyn
   assert.doesNotMatch(thumbnails, /initialFor/)
 })
 
-test('shares recipe-first preparation summaries across planning and the preparation timeline', async () => {
+test('shows recipe-first preparation summaries in planning and the preparation timeline', async () => {
   const [summary, placements, timeline] = await Promise.all([
     source('../src/components/planning/PreparationTaskSummary.vue'),
     source('../src/components/planning/MealSlotPreparationTasks.vue'),
@@ -40,8 +40,9 @@ test('shares recipe-first preparation summaries across planning and the preparat
   assert.doesNotMatch(summary, /preparation-summary__meta/)
   assert.doesNotMatch(summary, /targetLabel/)
   assert.doesNotMatch(summary, /eyebrow/)
-  assert.match(placements, /<PreparationTaskSummary/)
-  assert.match(placements, /<RouterLink/)
+  assert.match(placements, /<PlanningSourceThumbnails/)
+  assert.match(placements, /groupPreparationTasks/)
+  assert.match(placements, /\? RouterLink : 'div'/)
   assert.match(placements, /name: 'recipes-detail'/)
   assert.match(placements, /var\(--color-preparation-soft\)/)
   assert.match(timeline, /<PreparationTaskSummary/)

@@ -5,6 +5,8 @@ import HouseholdMemberAvatarStack from '@/components/planning/HouseholdMemberAva
 import MealSlotCell from '@/components/planning/MealSlotCell.vue'
 import PlanningMembersRequired from '@/components/planning/PlanningMembersRequired.vue'
 import { hasDailyMealContent } from '@/components/planning/dailyMealVisibility'
+import { isPreparationForUpcomingMeal } from '@/components/planning/preparationTaskVisibility'
+import { useCurrentTime } from '@/composables/useCurrentTime'
 import { resolveMealSlotDefinitions } from '@/components/planning/mealSlotDefinitions'
 import MealPreparationLayer from '@/components/planning/MealPreparationLayer.vue'
 import {
@@ -22,6 +24,7 @@ import { useTenantPreferencesStore } from '@/stores/tenantPreferencesStore'
 import type {
   MealPreparationOpenRequest,
   MealSlot,
+  PreparationTask,
   RecipePreparationProgress,
   SlotPatchOperation,
 } from '@/types/mealPlan'
@@ -46,7 +49,11 @@ const preferencesStore = useTenantPreferencesStore()
 const actionError = ref<string | null>(null)
 const membersLoaded = ref(false)
 const ready = ref(false)
-const pendingPreparationCount = ref(0)
+const pendingPreparations = ref<PreparationTask[]>([])
+const now = useCurrentTime()
+const pendingPreparationCount = computed(() => pendingPreparations.value.filter(
+  (task) => isPreparationForUpcomingMeal(task, now.value),
+).length)
 const layers = ref<ResourceLayersState>(createResourceLayersState())
 const preparationContexts = ref<Record<string, MealPreparationOpenRequest>>({})
 const today = isoDateFromDate(new Date())
@@ -142,9 +149,9 @@ const loadCalendar = async (): Promise<void> => {
 
 const loadPreparationCount = async (): Promise<void> => {
   try {
-    pendingPreparationCount.value = (await mealPlannerService.listPreparationTasks({ status: 'todo' })).length
+    pendingPreparations.value = await mealPlannerService.listPreparationTasks({ status: 'todo' })
   } catch {
-    pendingPreparationCount.value = 0
+    pendingPreparations.value = []
   }
 }
 

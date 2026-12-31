@@ -2,14 +2,17 @@ import type { ObjectDirective } from 'vue'
 
 import { appConfig } from '@/config/env'
 import { buildAuthorizedHeaders } from '@/services/http'
+import { ImageRequestPool } from '@/utils/imageRequestPool'
 
 type ImageState = {
-  abortController: AbortController | null
+  cancel: (() => void) | null
+  observer: IntersectionObserver | null
   objectUrl: string | null
   sourceUrl: string | null
 }
 
 const imageStates = new WeakMap<HTMLImageElement, ImageState>()
+const requests = new ImageRequestPool(4)
 
 const browserOrigin = (): string => window.location.origin
 
@@ -27,8 +30,10 @@ export const isProtectedMediaUrl = (value: string): boolean => {
 }
 
 const releaseState = (state: ImageState): void => {
-  state.abortController?.abort()
-  state.abortController = null
+  state.observer?.disconnect()
+  state.observer = null
+  state.cancel?.()
+  state.cancel = null
   if (state.objectUrl) URL.revokeObjectURL(state.objectUrl)
   state.objectUrl = null
 }
@@ -39,7 +44,8 @@ const loadImage = async (element: HTMLImageElement, sourceUrl: string | null): P
   if (currentState?.sourceUrl === normalizedSource) return
 
   const state: ImageState = currentState ?? {
-    abortController: null,
+    cancel: null,
+    observer: null,
     objectUrl: null,
     sourceUrl: null,
   }
@@ -60,30 +66,47 @@ const loadImage = async (element: HTMLImageElement, sourceUrl: string | null): P
 
   // Avoid briefly rendering an image from the previously selected tenant.
   element.removeAttribute('src')
-  const abortController = new AbortController()
-  state.abortController = abortController
+  let cancelled = false
+  let release: (() => void) | null = null
+  state.cancel = () => { cancelled = true; release?.() }
 
-  try {
-    const response = await fetch(normalizedSource, {
-      headers: await buildAuthorizedHeaders(),
-      signal: abortController.signal,
-    })
-    if (!response.ok) throw new Error(`Media request failed with status ${response.status}`)
-
-    const objectUrl = URL.createObjectURL(await response.blob())
-    if (state.abortController !== abortController || abortController.signal.aborted) {
-      URL.revokeObjectURL(objectUrl)
-      return
+  const start = async (): Promise<void> => {
+    if (cancelled) return
+    state.observer?.disconnect()
+    state.observer = null
+    try {
+      const headers = await buildAuthorizedHeaders()
+      if (cancelled) return
+      // Include identity and tenant in the transient key: never share private
+      // media across authorization contexts, even when URLs are identical.
+      const key = JSON.stringify([normalizedSource, headers.Authorization ?? '', headers['X-Rekipe-Tenant-Id'] ?? ''])
+      const acquired = requests.acquire(key, async (signal) => {
+        const response = await fetch(normalizedSource, { headers, signal })
+        if (!response.ok) throw new Error(`Media request failed with status ${response.status}`)
+        return response.blob()
+      })
+      release = acquired.release
+      const blob = await acquired.promise
+      if (cancelled) return
+      const objectUrl = URL.createObjectURL(blob)
+      state.objectUrl = objectUrl
+      element.src = objectUrl
+    } catch (error: unknown) {
+      if (cancelled) return
+      element.setAttribute('data-rekipe-image-error', 'true')
+      element.dispatchEvent(new CustomEvent('rekipe-media-error', { detail: error }))
+    } finally {
+      release?.()
     }
+  }
 
-    state.abortController = null
-    state.objectUrl = objectUrl
-    element.src = objectUrl
-  } catch (error: unknown) {
-    if (abortController.signal.aborted) return
-    state.abortController = null
-    element.setAttribute('data-rekipe-image-error', 'true')
-    element.dispatchEvent(new CustomEvent('rekipe-media-error', { detail: error }))
+  if (typeof IntersectionObserver !== 'undefined') {
+    state.observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) void start()
+    }, { rootMargin: '300px' })
+    state.observer.observe(element)
+  } else {
+    void start()
   }
 }
 

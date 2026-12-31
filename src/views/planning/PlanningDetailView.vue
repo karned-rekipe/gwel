@@ -11,7 +11,7 @@ import { mealPlannerService } from '@/services/mealPlannerService'
 import { useMealPlanStore } from '@/stores/mealPlanStore'
 import { useHouseholdMembersStore } from '@/stores/householdMembersStore'
 import { useTenantPreferencesStore } from '@/stores/tenantPreferencesStore'
-import type { MealPlanStatus, ShoppingProjection, SlotPatchOperation } from '@/types/mealPlan'
+import type { MealItemRef, MealPlanStatus, ShoppingProjection, SlotPatchOperation } from '@/types/mealPlan'
 
 const props = defineProps<{ uuid: string }>()
 
@@ -72,6 +72,11 @@ const applyPatch = async (operations: SlotPatchOperation[]): Promise<void> => {
   } catch (err) {
     actionError.value = err instanceof Error ? err.message : 'Modification impossible.'
   }
+}
+
+const refreshRecipe = async (item: MealItemRef): Promise<void> => {
+  await store.refreshSnapshots([item])
+  await loadProjection()
 }
 
 const transition = async (status: MealPlanStatus): Promise<void> => {
@@ -155,6 +160,7 @@ onMounted(() => {
           :readonly="store.isReadonly"
           :household-members="membersStore.members"
           :uses-named-members="true"
+          :refresh-recipe="refreshRecipe"
           @patch="applyPatch"
           @routine-changed="loadPlan"
         />

@@ -7,6 +7,7 @@ import type {
   MealPlanStatus,
   MealPlanSummary,
   MealPlanUpdate,
+  MealItemRef,
   PreparationPlanningWarning,
   PreparationPreview,
   PreparationTask,
@@ -122,7 +123,7 @@ export const mealPlannerService = {
     await mealPlannerApi.delete(`/meal-plans/${uuid}`, { headers: { 'If-Match': etag } })
   },
 
-  async refreshSnapshots(uuid: string, etag: string, items: { slot_date: string; slot_code: string; item_uuid: string }[]): Promise<{ payload: ApiResponse<MealPlanRead>; etag: string }> {
+  async refreshSnapshots(uuid: string, etag: string, items: MealItemRef[]): Promise<{ payload: ApiResponse<MealPlanRead>; etag: string }> {
     const response = await mealPlannerApi.post<ApiResponse<MealPlanRead>>(`/meal-plans/${uuid}/refresh-snapshots`, { items }, {
       headers: { 'If-Match': etag },
     })

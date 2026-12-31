@@ -1,10 +1,11 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { mealPlannerService, type MealCalendarParams } from '@/services/mealPlannerService'
-import { isNotFoundError } from '@/services/http'
-import type { MealItem, MealItemPayload, MealPlanCreate, MealPlanRead, MealPlanStatus, MealPlanSummary, MealSlot, SlotPatchOperation } from '@/types/mealPlan'
+import { ApiClientError, isNotFoundError } from '@/services/http'
+import type { MealItem, MealItemPayload, MealItemRef, MealPlanCreate, MealPlanRead, MealPlanStatus, MealPlanSummary, MealSlot, SlotPatchOperation } from '@/types/mealPlan'
 import { createAsyncQueue } from '@/utils/asyncQueue'
 import { createClientUuid } from '@/utils/clientUuid'
+import { refreshMealRecipes } from '@/utils/refreshedMealRecipes'
 
 const messageFrom = (err: unknown): string => (err instanceof Error ? err.message : 'Action impossible.')
 const clonePlan = (plan: MealPlanRead): MealPlanRead => JSON.parse(JSON.stringify(plan)) as MealPlanRead
@@ -271,15 +272,33 @@ export const useMealPlanStore = defineStore('mealPlan', () => {
     replaceCurrent(stateSerial, payload.data ?? current.value, etag)
   }
 
-  async function refreshSnapshots(items: { slot_date: string; slot_code: string; item_uuid: string }[]): Promise<void> {
+  async function refreshSnapshots(items: MealItemRef[], calendarParams?: MealCalendarParams): Promise<void> {
     if (!current.value || !currentEtag.value) throw new Error('Aucun plan chargé.')
     const stateSerial = ++currentOperationSerial
     const targetPlanUuid = current.value.uuid
-    const { payload, etag } = await enqueueCurrentRequest(() => {
+    const { payload, etag } = await enqueueCurrentRequest(async () => {
       if (current.value?.uuid !== targetPlanUuid || !currentEtag.value) {
         throw new Error('Le plan affiché a changé. Recharge-le avant de rafraîchir les recettes.')
       }
-      return mealPlannerService.refreshSnapshots(targetPlanUuid, currentEtag.value, items)
+      const currentVersion = currentEtag.value
+      return refreshMealRecipes(
+        items,
+        async () => {
+          try {
+            return await mealPlannerService.refreshSnapshots(targetPlanUuid, currentVersion, items)
+          } catch (error) {
+            if (error instanceof ApiClientError && (error.status === 409 || error.status === 412)) {
+              throw new Error('Le planning a changé. Recharge-le avant de réessayer.')
+            }
+            if (error instanceof ApiClientError && !error.status) {
+              throw new Error('Le résultat de l’actualisation est incertain. Recharge le planning avant de réessayer.')
+            }
+            throw error
+          }
+        },
+        (etag) => { replaceCurrent(stateSerial, current.value, etag) },
+        calendarParams ? () => mealPlannerService.calendar(calendarParams, { fresh: true }) : undefined,
+      )
     })
     replaceCurrent(stateSerial, payload.data ?? current.value, etag)
   }

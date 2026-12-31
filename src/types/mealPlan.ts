@@ -129,6 +129,12 @@ export interface MealPlanSummary {
   version: number
 }
 
+export interface MealItemRef {
+  slot_date: string
+  slot_code: string
+  item_uuid: string
+}
+
 export interface MealPlanCreate {
   name: string
   date_start: string

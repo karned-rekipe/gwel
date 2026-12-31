@@ -29,6 +29,15 @@ Une application moderne de gestion de recettes construite avec **Vue 3**, **Type
 - ➕ Ajout dynamique d'ingrédients, étapes et ustensiles
 - 🎯 UX optimisée avec feedback visuel immédiat
 
+### Planning des repas
+
+Dans le menu d'une recette planifiée, « Actualiser la recette et les
+préparations » recharge sa version courante et recalcule les préparations du
+plan. Les tâches terminées et les horaires ajustés sont conservés selon les
+règles du service. En cas de conflit ou d'erreur, rechargez le planning avant
+de réessayer ; un message précise si seule la lecture après actualisation a
+échoué.
+
 ## 🏗️ Architecture du Projet
 
 ```

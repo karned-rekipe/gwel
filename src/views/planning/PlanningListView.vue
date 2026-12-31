@@ -9,7 +9,7 @@ import { useIngredientCatalogStore } from '@/stores/ingredientCatalogStore'
 import { useMealPlanStore } from '@/stores/mealPlanStore'
 import { useRecipeCatalogStore } from '@/stores/recipeCatalogStore'
 import { useTenantPreferencesStore } from '@/stores/tenantPreferencesStore'
-import type { SlotPatchOperation } from '@/types/mealPlan'
+import type { MealItemRef, SlotPatchOperation } from '@/types/mealPlan'
 
 const store = useMealPlanStore()
 const membersStore = useHouseholdMembersStore()
@@ -78,6 +78,10 @@ const applyPatch = async (operations: SlotPatchOperation[]): Promise<void> => {
   }
 }
 
+const refreshRecipe = async (item: MealItemRef): Promise<void> => {
+  await store.refreshSnapshots([item], calendarParams.value)
+}
+
 const extendPeriod = async (side: 'before' | 'after'): Promise<void> => {
   if (side === 'before') {
     filters.dateFrom = formatDate(addDays(new Date(`${filters.dateFrom}T12:00:00`), -7))
@@ -124,6 +128,7 @@ onMounted(async () => {
         :household-members="membersStore.members"
         :uses-named-members="true"
         :loading="store.loading"
+        :refresh-recipe="refreshRecipe"
         @patch="applyPatch"
         @extend-period="extendPeriod"
         @routine-changed="loadCalendar"

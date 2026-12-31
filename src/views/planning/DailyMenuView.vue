@@ -23,6 +23,7 @@ import { useRecipeCatalogStore } from '@/stores/recipeCatalogStore'
 import { useTenantPreferencesStore } from '@/stores/tenantPreferencesStore'
 import type {
   MealPreparationOpenRequest,
+  MealItemRef,
   MealSlot,
   PreparationTask,
   RecipePreparationProgress,
@@ -169,6 +170,11 @@ const applyPatch = async (operations: SlotPatchOperation[]): Promise<void> => {
   } catch (err) {
     actionError.value = err instanceof Error ? err.message : 'Modification impossible.'
   }
+}
+
+const refreshRecipe = async (item: MealItemRef): Promise<void> => {
+  await store.refreshSnapshots([item], calendarParams.value)
+  await loadPreparationCount()
 }
 
 const preparationLayers = computed(() => layers.value.sessions.flatMap((session) => {
@@ -338,6 +344,7 @@ onMounted(async () => {
               :household-members="membersStore.members"
               :uses-named-members="true"
               :available-slot-rows="availableSlotRows"
+              :refresh-recipe="refreshRecipe"
               open-recipe-details
               @patch="applyPatch"
               @open-recipe="openRecipe"

@@ -22,7 +22,7 @@ import { useRecipeWishlistStore } from '@/stores/recipeWishlistStore'
 import { useTenantPreferencesStore } from '@/stores/tenantPreferencesStore'
 import type { HouseholdMember } from '@/types/householdMember'
 import type { MemberRoutineOccurrence } from '@/types/memberMealRoutine'
-import type { MealItem, MealItemPayload, MealPreparationOpenRequest, MealSlot, PreparationPreview, SlotPatchOperation } from '@/types/mealPlan'
+import type { MealItem, MealItemPayload, MealItemRef, MealPreparationOpenRequest, MealSlot, PreparationPreview, SlotPatchOperation } from '@/types/mealPlan'
 import type { PreparationTaskPlacement } from '@/components/planning/preparationTaskPlacement'
 import type { Ingredient, Recipe } from '@/types/recipe'
 import { ingredientPlanningPortion } from '@/utils/ingredientPortion'
@@ -46,6 +46,7 @@ const props = defineProps<{
   availableSlotRows?: MoveSlotRow[]
   openRecipeDetails?: boolean
   showExpandedParticipants?: boolean
+  refreshRecipe?: (item: MealItemRef) => Promise<void>
 }>()
 
 const emit = defineEmits<{
@@ -80,6 +81,8 @@ const selectedIngredientUuid = ref('')
 const slotMemberDraftIds = ref<string[]>([])
 const itemMemberDraftIds = ref<string[]>([])
 const addError = ref<string | null>(null)
+const refreshMessage = ref<string | null>(null)
+const refreshingRecipe = ref(false)
 const previewRecipe = ref<{ uuid: string; name: string } | null>(null)
 const pendingRecipe = ref<Recipe | null>(null)
 const pendingRecipeFromWishlist = ref(false)
@@ -204,6 +207,7 @@ const resetItemForm = (): void => {
   selectedIngredient.value = null
   selectedIngredientUuid.value = ''
   addError.value = null
+  refreshMessage.value = null
   pendingRecipe.value = null
   pendingRecipeFromWishlist.value = false
   pendingServiceTime.value = ''
@@ -372,11 +376,32 @@ const payloadFromItem = (item: MealItem): MealItemPayload => ({
 })
 
 const openItemActions = (item: MealItem): void => {
+  if (refreshingRecipe.value) return
   activeAddMode.value = null
   activeItemActionMode.value = null
   activeItemUuid.value = activeItemUuid.value === item.uuid ? null : item.uuid
   itemHeadcountInput.value = String(item.headcount ?? slotHeadcount.value ?? '')
   addError.value = null
+  refreshMessage.value = null
+}
+
+const refreshPlannedRecipe = async (item: MealItem): Promise<void> => {
+  if (!props.refreshRecipe || refreshingRecipe.value) return
+  addError.value = null
+  refreshMessage.value = null
+  refreshingRecipe.value = true
+  try {
+    await props.refreshRecipe({
+      slot_date: props.slot.date,
+      slot_code: props.slot.slot_code,
+      item_uuid: item.uuid,
+    })
+    refreshMessage.value = 'Recette actualisée et préparations recalculées.'
+  } catch (error) {
+    addError.value = error instanceof Error ? error.message : 'Actualisation de la recette impossible.'
+  } finally {
+    refreshingRecipe.value = false
+  }
 }
 
 const openItemActionMode = (mode: ItemActionMode, item: MealItem): void => {
@@ -929,6 +954,15 @@ const addNote = (): void => {
               </section>
 
               <div v-if="activeItem && !readonly" class="meal-slot-modal__item-actions" @click.stop>
+                <button
+                  v-if="activeItem.item_type === 'recipe' && activeItem.recipe_uuid && refreshRecipe"
+                  type="button"
+                  :disabled="refreshingRecipe"
+                  @click="refreshPlannedRecipe(activeItem)"
+                >
+                  <span aria-hidden="true">↻</span>
+                  {{ refreshingRecipe ? 'Actualisation…' : 'Actualiser la recette et les préparations' }}
+                </button>
                 <button type="button" @click="openItemActionMode('move', activeItem)">
                   <span aria-hidden="true">↗</span>
                   Déplacer
@@ -958,6 +992,7 @@ const addNote = (): void => {
                   Supprimer
                 </button>
               </div>
+              <p v-if="refreshMessage" role="status">{{ refreshMessage }}</p>
             </section>
           </div>
 

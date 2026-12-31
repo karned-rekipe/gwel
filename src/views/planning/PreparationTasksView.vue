@@ -2,6 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import PreparationTaskSummary from '@/components/planning/PreparationTaskSummary.vue'
+import { isPreparationForUpcomingMeal, preparationDelay } from '@/components/planning/preparationTaskVisibility'
+import { useCurrentTime } from '@/composables/useCurrentTime'
 import { mealPlannerService } from '@/services/mealPlannerService'
 import { useTenantPreferencesStore } from '@/stores/tenantPreferencesStore'
 import type {
@@ -18,6 +20,7 @@ const loading = ref(false)
 const actionTaskUuid = ref<string | null>(null)
 const error = ref<string | null>(null)
 const editedTimes = ref<Record<string, string>>({})
+const now = useCurrentTime()
 
 const timezone = computed(() => preferencesStore.current?.timezone || 'Europe/Paris')
 
@@ -45,9 +48,9 @@ const dateKeyFormatter = computed(() => new Intl.DateTimeFormat('fr-CA', {
   day: '2-digit',
 }))
 
-const sortedTasks = computed(() => [...tasks.value].sort((left, right) => (
-  left.scheduled_at.localeCompare(right.scheduled_at)
-)))
+const sortedTasks = computed(() => tasks.value
+  .filter((task) => isPreparationForUpcomingMeal(task, now.value))
+  .sort((left, right) => left.scheduled_at.localeCompare(right.scheduled_at)))
 
 const taskGroups = computed(() => {
   const grouped = new Map<string, PreparationTask[]>()
@@ -69,6 +72,8 @@ const warningsFor = (task: PreparationTask): PreparationPlanningWarning[] => war
   warning.meal_plan_uuid === task.meal_plan_uuid
   && (!warning.source_meal_item_uuid || warning.source_meal_item_uuid === task.source_meal_item_uuid)
   && (!warning.source_constraint_key || warning.source_constraint_key === task.source_constraint_key)
+  && (!warning.target_meal_at || Date.parse(warning.target_meal_at) === Date.parse(task.target_meal_at))
+  && warning.code !== 'insufficient_lead_time'
 ))
 
 const formatDateTime = (value: string): string => dateTimeFormatter.value.format(new Date(value))
@@ -157,8 +162,7 @@ onMounted(load)
     <p v-if="error" class="preparation-page__error" role="alert">{{ error }}</p>
     <p v-if="loading" class="preparation-page__empty">Chargement…</p>
     <section v-else-if="!taskGroups.length" class="preparation-page__empty">
-      <strong>Aucune préparation planifiée.</strong>
-      <span>Ajoute une recette au planning pour calculer automatiquement ses échéances.</span>
+      <strong>Aucune préparation pour les repas à venir.</strong>
     </section>
 
     <section v-for="group in taskGroups" :key="group.key" class="preparation-day">
@@ -196,11 +200,16 @@ onMounted(load)
               <span class="preparation-task__badge preparation-task__badge--override">horaire ajusté</span>
             </div>
 
-            <div v-if="warningsFor(task).length" class="preparation-task__warnings">
+            <p v-if="preparationDelay(task, now)" class="preparation-task__delay">
+              Échéance dépassée de {{ preparationDelay(task, now) }} · prévue {{ formatDateTime(task.scheduled_at) }}
+            </p>
+
+            <details v-if="warningsFor(task).length" class="preparation-task__warnings">
+              <summary>Voir les avertissements ({{ warningsFor(task).length }})</summary>
               <p v-for="warning in warningsFor(task)" :key="`${warning.code}-${warning.source_constraint_key}`">
                 {{ formatWarningMessage(warning.message) }}
               </p>
-            </div>
+            </details>
 
             <details>
               <summary>Ajuster l’horaire</summary>
@@ -258,6 +267,7 @@ onMounted(load)
 }
 
 .preparation-page__error,
+.preparation-task__delay,
 .preparation-task__warnings p {
   color: var(--color-danger);
 }
@@ -376,15 +386,16 @@ onMounted(load)
 }
 
 .preparation-task__warnings {
-  display: grid;
-  gap: 5px;
-  padding: 9px 11px;
-  border-left: 3px solid var(--color-danger);
-  background: color-mix(in srgb, var(--color-danger) 7%, var(--color-surface));
+  font-size: 0.8rem;
 }
 
 .preparation-task__warnings p {
+  margin: 6px 0 0;
+}
+
+.preparation-task__delay {
   margin: 0;
+  font-size: 0.8rem;
 }
 
 .preparation-task details {

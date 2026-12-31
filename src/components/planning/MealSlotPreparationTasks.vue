@@ -1,35 +1,43 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
-import PreparationTaskSummary from '@/components/planning/PreparationTaskSummary.vue'
+import { computed } from 'vue'
+import PlanningSourceThumbnails from '@/components/planning/PlanningSourceThumbnails.vue'
+import { groupPreparationTasks } from '@/components/planning/groupPreparationTasks'
 import type { PreparationTaskPlacement } from '@/components/planning/preparationTaskPlacement'
 
-defineProps<{
+const props = defineProps<{
   placements: PreparationTaskPlacement[]
 }>()
+const groups = computed(() => groupPreparationTasks(props.placements))
 </script>
 
 <template>
   <section class="meal-preparations" aria-label="Préparations à prévoir">
     <article
-      v-for="placement in placements"
-      :key="placement.task.uuid"
+      v-for="group in groups"
+      :key="group[0]!.task.uuid"
       class="meal-preparations__task"
-      :class="{
-        'meal-preparations__task--target': placement.kind === 'target_meal',
-        'meal-preparations__task--completed': placement.task.status === 'completed',
-      }"
     >
-      <RouterLink
-        v-if="placement.task.recipe_uuid"
-        :to="{ name: 'recipes-detail', params: { id: placement.task.recipe_uuid } }"
-        class="meal-preparations__link"
-        :aria-label="`Ouvrir la recette ${placement.task.recipe_title || ''}`.trim()"
+      <component
+        :is="group[0]!.task.recipe_uuid ? RouterLink : 'div'"
+        :to="group[0]!.task.recipe_uuid ? { name: 'recipes-detail', params: { id: group[0]!.task.recipe_uuid } } : undefined"
+        class="meal-preparations__content"
+        :class="{ 'meal-preparations__link': group[0]!.task.recipe_uuid }"
       >
-        <PreparationTaskSummary :task="placement.task" compact />
-      </RouterLink>
-      <div v-else class="meal-preparations__content">
-        <PreparationTaskSummary :task="placement.task" compact />
-      </div>
+        <PlanningSourceThumbnails
+          :recipe-uuid="group[0]!.task.recipe_uuid"
+          :recipe-title="group[0]!.task.recipe_title"
+          size="sm"
+        />
+        <div class="meal-preparations__details">
+          <strong>{{ group[0]!.task.recipe_title || group[0]!.task.recipe_uuid || 'Recette' }}</strong>
+          <ul>
+            <li v-for="placement in group" :key="placement.task.uuid"
+              :class="{ 'meal-preparations__step--completed': placement.task.status === 'completed' }"
+            >{{ placement.task.label }}</li>
+          </ul>
+        </div>
+      </component>
     </article>
   </section>
 </template>
@@ -59,17 +67,17 @@ defineProps<{
   pointer-events: none;
 }
 
-.meal-preparations__link,
 .meal-preparations__content {
   position: relative;
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
   padding: 8px 9px 8px 12px;
 }
 
 .meal-preparations__link {
   color: inherit;
   text-decoration: none;
-  transition: background-color 140ms ease;
 }
 
 .meal-preparations__link:hover {
@@ -80,5 +88,9 @@ defineProps<{
   outline: 3px solid color-mix(in srgb, var(--color-preparation) 55%, transparent);
   outline-offset: -3px;
 }
+
+.meal-preparations__details { min-width: 0; font-size: 0.76rem; }
+.meal-preparations__details ul { margin: 3px 0 0; padding-left: 1.15em; font-size: 0.7rem; }
+.meal-preparations__step--completed { opacity: 0.62; text-decoration: line-through; }
 
 </style>

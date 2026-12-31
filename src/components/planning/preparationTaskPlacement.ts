@@ -70,6 +70,22 @@ export const projectPreparationTasksToMealSlots = ({
   const visibleOccurrenceKeys = new Set(occurrences.map((occurrence) => occurrence.key))
   const visibleDates = new Set(slotDates)
   const placements = new Map<string, PreparationTaskPlacement[]>()
+  // Tasks belonging to the same occurrence must be considered together: a
+  // later step can still belong to a preparation started several days ago.
+  const occurrenceKey = (task: PreparationTask): string => JSON.stringify([
+    task.meal_plan_uuid,
+    task.source_meal_item_uuid || task.recipe_uuid || task.uuid,
+    task.target_meal_at,
+    task.target_slot_code,
+  ])
+  const longestLeadByOccurrence = new Map<string, number>()
+  for (const task of tasks) {
+    if (task.status === 'cancelled') continue
+    const lead = (Date.parse(task.target_meal_at) - Date.parse(task.scheduled_at)) / 60_000
+    if (!Number.isFinite(lead) || lead < 0) continue
+    const key = occurrenceKey(task)
+    longestLeadByOccurrence.set(key, Math.max(longestLeadByOccurrence.get(key) ?? 0, lead))
+  }
 
   for (const task of tasks) {
     if (task.status === 'cancelled') continue
@@ -82,6 +98,8 @@ export const projectPreparationTasksToMealSlots = ({
     const scheduledDate = zonedDateTimeLocalFromIso(task.scheduled_at, timezone).slice(0, 10)
     const targetDate = zonedDateTimeLocalFromIso(task.target_meal_at, timezone).slice(0, 10)
     const targetKey = task.target_slot_code ? `${targetDate}:${task.target_slot_code}` : null
+
+    if (leadMinutes >= 0 && (longestLeadByOccurrence.get(occurrenceKey(task)) ?? 0) <= sameMealThresholdMinutes) continue
 
     if (
       leadMinutes >= 0

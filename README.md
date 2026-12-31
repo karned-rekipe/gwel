@@ -141,6 +141,11 @@ VITE_AUTH_DISABLED=false
 - le tenant actif vient de Tenant Access et du claim `rekipe_tenants` ;
 - `VITE_AUTH_DISABLED=true` est réservé au bypass local explicite.
 
+Les images Media protégées sont chargées à proximité de la zone visible avec
+au plus quatre requêtes simultanées. Les requêtes identiques en cours sont
+partagées uniquement dans le même contexte de jeton et de foyer ; les données
+ne sont pas conservées dans un cache partagé après la fin des requêtes.
+
 Le proxy Vite de portabilité est désactivé par défaut. Pour le tester, définir
 `VITE_TENANT_PORTABILITY_PROXY_TARGET` vers une instance dont
 l'authentification est activée et configurer son URL publique vers l'origine

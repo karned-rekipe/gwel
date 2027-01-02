@@ -4,6 +4,7 @@ import AppButton from '@/components/atoms/AppButton.vue'
 import PlanningSettingsShell from '@/components/planning/PlanningSettingsShell.vue'
 import { useTenantPreferencesStore } from '@/stores/tenantPreferencesStore'
 import type { MealSlotDefinition } from '@/types/tenantPreferences'
+import { SAME_MEAL_PREPARATION_THRESHOLD_MINUTES } from '@/config/preparationPlanning'
 
 const store = useTenantPreferencesStore()
 const saving = ref(false)
@@ -17,6 +18,7 @@ const defaultMealSlots: MealSlotDefinition[] = [
 const form = reactive({
   mealSlots: 'Déjeuner\nDîner',
   mealSlotTimes: {} as Record<string, string>,
+  mealSlotPreparationMinutes: {} as Record<string, number>,
   timezone: 'Europe/Paris',
   locale: 'fr-FR',
   unitSystem: 'metric' as 'metric' | 'imperial',
@@ -61,6 +63,7 @@ const mealSlots = computed<MealSlotDefinition[]>(() => {
       label,
       position: index,
       local_time: form.mealSlotTimes[code] || defaultTimeFor(code),
+      preparation_minutes: form.mealSlotPreparationMinutes[code] ?? SAME_MEAL_PREPARATION_THRESHOLD_MINUTES,
     }]
   })
 })
@@ -72,6 +75,9 @@ watch(() => store.current, (preferences) => {
   form.mealSlotTimes = Object.fromEntries(configuredSlots.map((slot) => [
     slot.code,
     (slot.local_time || defaultTimeFor(slot.code)).slice(0, 5),
+  ]))
+  form.mealSlotPreparationMinutes = Object.fromEntries(configuredSlots.map((slot) => [
+    slot.code, slot.preparation_minutes ?? SAME_MEAL_PREPARATION_THRESHOLD_MINUTES,
   ]))
   form.timezone = preferences.timezone || 'Europe/Paris'
   form.locale = preferences.locale || 'fr-FR'
@@ -122,6 +128,17 @@ onMounted(() => {
           <label v-for="slot in mealSlots" :key="slot.code">
             {{ slot.label }}
             <input v-model="form.mealSlotTimes[slot.code]" type="time" required />
+          </label>
+        </div>
+        <div>
+          <h2>Temps de préparation par repas</h2>
+          <p>Les étapes qui dépassent ce délai avant le repas sont à anticiper.</p>
+        </div>
+        <div class="meal-preferences__times" aria-label="Durées de préparation des repas">
+          <label v-for="slot in mealSlots" :key="slot.code">
+            {{ slot.label }} (minutes)
+            <input :value="slot.preparation_minutes" type="number" min="0" max="1440" step="1" required
+              @input="form.mealSlotPreparationMinutes[slot.code] = ($event.target as HTMLInputElement).valueAsNumber" />
           </label>
         </div>
         <label>

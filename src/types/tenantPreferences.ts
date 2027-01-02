@@ -12,6 +12,7 @@ export interface MealSlotDefinition {
   label: string
   position: number
   local_time?: string
+  preparation_minutes?: number
 }
 
 export interface TenantPreferences {

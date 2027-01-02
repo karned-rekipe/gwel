@@ -2,7 +2,7 @@ import { SAME_MEAL_PREPARATION_THRESHOLD_MINUTES } from '../../config/preparatio
 import type { PreparationTask } from '@/types/mealPlan'
 import { isoFromZonedDateTimeLocal, zonedDateTimeLocalFromIso } from '../../utils/zonedDateTime.ts'
 
-export type PreparationTaskPlacementKind = 'target_meal' | 'previous_meal'
+export type PreparationTaskPlacementKind = 'previous_meal' | 'following_meal'
 
 export interface PreparationTaskPlacement {
   task: PreparationTask
@@ -16,6 +16,7 @@ interface PreparationTaskPlacementInput {
   mealSlotTimes?: Record<string, string>
   timezone: string
   sameMealThresholdMinutes?: number
+  mealSlotPreparationMinutes?: Record<string, number>
 }
 
 interface MealSlotOccurrence {
@@ -60,6 +61,7 @@ export const projectPreparationTasksToMealSlots = ({
   mealSlotTimes = {},
   timezone,
   sameMealThresholdMinutes = SAME_MEAL_PREPARATION_THRESHOLD_MINUTES,
+  mealSlotPreparationMinutes = {},
 }: PreparationTaskPlacementInput): Map<string, PreparationTaskPlacement[]> => {
   const occurrences = slotDates
     .flatMap((date) => slotCodes.map((slotCode) => (
@@ -67,25 +69,8 @@ export const projectPreparationTasksToMealSlots = ({
     )))
     .filter((occurrence): occurrence is MealSlotOccurrence => occurrence !== null)
     .sort((left, right) => left.instantMs - right.instantMs)
-  const visibleOccurrenceKeys = new Set(occurrences.map((occurrence) => occurrence.key))
   const visibleDates = new Set(slotDates)
   const placements = new Map<string, PreparationTaskPlacement[]>()
-  // Tasks belonging to the same occurrence must be considered together: a
-  // later step can still belong to a preparation started several days ago.
-  const occurrenceKey = (task: PreparationTask): string => JSON.stringify([
-    task.meal_plan_uuid,
-    task.source_meal_item_uuid || task.recipe_uuid || task.uuid,
-    task.target_meal_at,
-    task.target_slot_code,
-  ])
-  const longestLeadByOccurrence = new Map<string, number>()
-  for (const task of tasks) {
-    if (task.status === 'cancelled') continue
-    const lead = (Date.parse(task.target_meal_at) - Date.parse(task.scheduled_at)) / 60_000
-    if (!Number.isFinite(lead) || lead < 0) continue
-    const key = occurrenceKey(task)
-    longestLeadByOccurrence.set(key, Math.max(longestLeadByOccurrence.get(key) ?? 0, lead))
-  }
 
   for (const task of tasks) {
     if (task.status === 'cancelled') continue
@@ -99,19 +84,21 @@ export const projectPreparationTasksToMealSlots = ({
     const targetDate = zonedDateTimeLocalFromIso(task.target_meal_at, timezone).slice(0, 10)
     const targetKey = task.target_slot_code ? `${targetDate}:${task.target_slot_code}` : null
 
-    if (leadMinutes >= 0 && (longestLeadByOccurrence.get(occurrenceKey(task)) ?? 0) <= sameMealThresholdMinutes) continue
+    const threshold = task.target_slot_code
+      ? mealSlotPreparationMinutes[task.target_slot_code] ?? sameMealThresholdMinutes
+      : sameMealThresholdMinutes
+    if (!visibleDates.has(scheduledDate)) continue
 
-    if (
-      leadMinutes >= 0
-      && leadMinutes <= sameMealThresholdMinutes
-      && targetKey
-      && visibleOccurrenceKeys.has(targetKey)
-    ) {
-      appendPlacement(placements, targetKey, { task, kind: 'target_meal' })
+    if (leadMinutes < 0) {
+      // A manual deadline after service must not be shown in the target meal
+      // or attached to a meal from before that deadline.
+      const next = occurrences.find((occurrence) => (
+        occurrence.instantMs >= scheduledAtMs && occurrence.key !== targetKey
+      ))
+      if (next) appendPlacement(placements, next.key, { task, kind: 'following_meal' })
       continue
     }
-
-    if (!visibleDates.has(scheduledDate)) continue
+    if (leadMinutes <= threshold) continue
 
     let previousOccurrence: MealSlotOccurrence | undefined
     for (const occurrence of occurrences) {

@@ -8,6 +8,7 @@ import {
 } from '@/components/planning/preparationTaskPlacement'
 import type { HouseholdMember } from '@/types/householdMember'
 import type { MealItemRef, MealPlanRead, MealSlot, SlotPatchOperation } from '@/types/mealPlan'
+import { useTenantPreferencesStore } from '@/stores/tenantPreferencesStore'
 
 const props = defineProps<{
   plan: MealPlanRead
@@ -29,6 +30,7 @@ const emit = defineEmits<{
 }>()
 
 const scroller = ref<HTMLElement | null>(null)
+const preferencesStore = useTenantPreferencesStore()
 const collapsedSlotCodes = ref<string[]>([])
 const hasAppliedInitialScroll = ref(false)
 const mealHeadWidth = 104
@@ -183,6 +185,9 @@ const preparationTasksBySlot = computed(() => projectPreparationTasksToMealSlots
   slotDates: days.value.map((day) => day.date),
   slotCodes: slotCodes.value,
   mealSlotTimes: props.mealSlotTimes,
+  mealSlotPreparationMinutes: Object.fromEntries((preferencesStore.current?.meal_slots ?? [])
+    .filter((slot) => slot.preparation_minutes !== undefined)
+    .map((slot) => [slot.code, slot.preparation_minutes!])),
   timezone: props.timezone || 'Europe/Paris',
 }))
 

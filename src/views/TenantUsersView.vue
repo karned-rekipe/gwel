@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import HouseholdMemberFormModal from '@/components/planning/HouseholdMemberFormModal.vue'
 import SettingsNavigation from '@/components/settings/SettingsNavigation.vue'
+import { householdLinkMatches } from '@/components/settings/householdLinkResult'
 import { ApiClientError } from '@/services/http'
 import { tenantAccessService } from '@/services/tenantAccessService'
 import { useHouseholdMembersStore } from '@/stores/householdMembersStore'
@@ -56,7 +57,7 @@ const messageForError = (reason: unknown): string => {
   return reason instanceof Error ? reason.message : 'Une erreur inattendue est survenue.'
 }
 
-const load = async (): Promise<void> => {
+const load = async (): Promise<boolean> => {
   loading.value = true
   error.value = null
   try {
@@ -69,26 +70,37 @@ const load = async (): Promise<void> => {
     invitations.value = invitationResult.items
     etag.value = membershipResult.etag || invitationResult.etag
     if (householdMembers.error) throw new Error(householdMembers.error)
+    return true
   } catch (reason) {
     error.value = messageForError(reason)
+    return false
   } finally {
     loading.value = false
   }
 }
 
-const runMutation = async (action: () => Promise<void>, message: string): Promise<boolean> => {
+const runMutation = async (action: () => Promise<void>, message: string, confirmed?: () => boolean): Promise<boolean> => {
   saving.value = true
   error.value = null
   success.value = null
   try {
     await action()
+    if (!await load()) {
+      error.value = 'La modification a été envoyée, mais son résultat ne peut pas être vérifié. Actualisez la page.'
+      return false
+    }
+    if (confirmed && !confirmed()) {
+      error.value = 'L’association affichée ne correspond pas à la demande. Actualisez avant de réessayer.'
+      return false
+    }
     success.value = message
-    await load()
     return true
   } catch (reason) {
     const message = messageForError(reason)
     if (reason instanceof ApiClientError && (reason.status === 412 || reason.status === 503 || reason.isNetworkFailure)) await load()
-    error.value = message
+    error.value = reason instanceof ApiClientError && reason.status === 412
+      ? 'La liste a changé. Actualisez et réessayez.'
+      : message
     return false
   } finally {
     saving.value = false
@@ -224,6 +236,7 @@ const saveHouseholdLink = async (): Promise<void> => {
     const updated = await runMutation(
       () => householdMembers.linkMembership(current.uuid, null, null).then(() => undefined),
       `${membership.email} n’est plus lié à une personne du foyer.`,
+      () => householdLinkMatches(householdMembers.members, membership.membership_id, null),
     )
     if (updated) closeProfileModal()
     return
@@ -232,24 +245,28 @@ const saveHouseholdLink = async (): Promise<void> => {
   const person = householdMembers.members.find((item) => item.uuid === personId)
   if (!person) return
   const updated = await runMutation(async () => {
+    const linkGrant = await tenantAccessService.createHouseholdLinkGrant(
+      tenantId.value,
+      membership.membership_id,
+    )
     if (current) await householdMembers.linkMembership(current.uuid, null, null)
     try {
-      const linkGrant = await tenantAccessService.createHouseholdLinkGrant(
-        tenantId.value,
-        membership.membership_id,
-      )
       await householdMembers.linkMembership(person.uuid, membership.membership_id, linkGrant.grant)
     } catch (reason) {
       if (current) {
-        const rollbackGrant = await tenantAccessService.createHouseholdLinkGrant(
-          tenantId.value,
-          membership.membership_id,
-        )
-        await householdMembers.linkMembership(current.uuid, membership.membership_id, rollbackGrant.grant)
+        try {
+          const rollbackGrant = await tenantAccessService.createHouseholdLinkGrant(
+            tenantId.value,
+            membership.membership_id,
+          )
+          await householdMembers.linkMembership(current.uuid, membership.membership_id, rollbackGrant.grant)
+        } catch {
+          throw new Error('L’association a échoué et son état n’a pas pu être rétabli. Actualisez pour vérifier le profil associé.')
+        }
       }
       throw reason
     }
-  }, `${membership.email} est maintenant lié à ${person.name}.`)
+  }, `${membership.email} est maintenant lié à ${person.name}.`, () => householdLinkMatches(householdMembers.members, membership.membership_id, person.uuid))
   if (updated) closeProfileModal()
 }
 
@@ -268,7 +285,7 @@ const personCreated = (person: HouseholdMember): void => {
       membership.membership_id,
     )
     await householdMembers.linkMembership(person.uuid, membership.membership_id, linkGrant.grant)
-  }, `${person.name} a été créé et lié à ${membership.email}.`)
+  }, `${person.name} a été créé et lié à ${membership.email}.`, () => householdLinkMatches(householdMembers.members, membership.membership_id, person.uuid))
 }
 
 const membershipStatusLabel = (status: TenantMembership['status']): string => ({
@@ -436,6 +453,7 @@ onMounted(load)
           <p class="tenant-users__modal-description">
             Choisissez le profil qui correspond à <strong>{{ profileMembership.email }}</strong>.
           </p>
+          <p v-if="error" class="tenant-users__message tenant-users__message--error" role="alert">{{ error }}</p>
           <div v-if="selectablePeople(profileMembership).length" class="tenant-users__choices">
             <button
               v-for="person in selectablePeople(profileMembership)"

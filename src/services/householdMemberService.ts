@@ -9,7 +9,9 @@ const readEtag = (headers: Record<string, unknown>): string => String(headers.et
 
 export const householdMemberService = {
   async list(): Promise<HouseholdMember[]> {
-    const response = await api.get<ApiResponse<HouseholdMember[]>>('/household-members/')
+    const response = await api.get<ApiResponse<HouseholdMember[]>>('/household-members/', {
+      headers: { 'Cache-Control': 'no-cache' },
+    })
     return unwrapApiResponse(response.data)
   },
 

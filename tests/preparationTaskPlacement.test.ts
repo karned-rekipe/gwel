@@ -129,6 +129,25 @@ test('never reuses the target meal for a preparation beyond the threshold', () =
   assert.equal(placements.get('2026-12-16:lunch')?.[0]?.kind, 'previous_meal')
 })
 
+test('places a manual deadline after service on the next meal, never on the target meal', () => {
+  const task = preparationTask({
+    uuid: 'after-service',
+    scheduled_at: '2026-12-16T12:00:00.000Z',
+    calculated_scheduled_at: '2026-12-16T10:00:00.000Z',
+    manual_override: true,
+  })
+  const placements = project([task])
+  assert.equal(placements.get('2026-12-16:lunch'), undefined)
+  assert.deepEqual(placements.get('2026-12-16:dinner')?.map(({ task: item, kind }) => [item.uuid, kind]), [
+    ['after-service', 'following_meal'],
+  ])
+})
+
+test('does not pin a deadline after service to a previous meal when no later slot is visible', () => {
+  const task = preparationTask({ uuid: 'after-service', scheduled_at: '2026-12-16T20:00:00.000Z', manual_override: true })
+  assert.equal(project([task]).size, 0)
+})
+
 test('does not pin a task after the visible period onto its final meal', () => {
   const future = preparationTask({
     uuid: 'future',

@@ -91,6 +91,7 @@ const pendingRecipeFromWishlist = ref(false)
 const pendingServiceTime = ref('')
 const preparationPreview = ref<PreparationPreview | null>(null)
 const previewLoading = ref(false)
+const initialPreviewLoading = ref(false)
 let previewRequestId = 0
 const wishlist = useRecipeWishlistStore()
 const preferencesStore = useTenantPreferencesStore()
@@ -220,6 +221,7 @@ const resetItemForm = (): void => {
   pendingServiceTime.value = ''
   preparationPreview.value = null
   previewLoading.value = false
+  initialPreviewLoading.value = false
 }
 
 const openEditorModal = (mode: MealSlotAddMode | null = null): void => {
@@ -567,6 +569,7 @@ const loadPreparationPreview = async (addWhenNoReview = false): Promise<void> =>
   if (!recipe || headcount === null) return
   const requestId = ++previewRequestId
   previewLoading.value = true
+  initialPreviewLoading.value = addWhenNoReview
   addError.value = null
   try {
     const preview = await mealPlannerService.previewPreparation({
@@ -584,7 +587,10 @@ const loadPreparationPreview = async (addWhenNoReview = false): Promise<void> =>
     preparationPreview.value = null
     addError.value = err instanceof Error ? err.message : 'Aperçu des préparations impossible.'
   } finally {
-    if (requestId === previewRequestId) previewLoading.value = false
+    if (requestId === previewRequestId) {
+      previewLoading.value = false
+      initialPreviewLoading.value = false
+    }
   }
 }
 
@@ -1028,7 +1034,7 @@ const addNote = (): void => {
               <strong>{{ modalSubviewTitle }}</strong>
             </header>
 
-            <p v-if="pendingRecipe && previewLoading && !preparationPreview" class="meal-slot-modal__state" aria-live="polite">Vérification des préparations…</p>
+            <p v-if="pendingRecipe && initialPreviewLoading" class="meal-slot-modal__state" aria-live="polite">Vérification des préparations…</p>
             <section v-else-if="pendingRecipe" class="meal-slot-modal__preparation-preview" aria-live="polite">
               <header>
                 <div>
@@ -1051,6 +1057,7 @@ const addNote = (): void => {
               <button type="button" :disabled="previewLoading" @click="loadPreparationPreview()">
                 {{ previewLoading ? 'Calcul…' : 'Recalculer' }}
               </button>
+              <p v-if="previewLoading" class="meal-slot-modal__state" aria-live="polite">Vérification des préparations…</p>
 
               <div v-if="preparationPreview?.warnings.length" class="meal-slot-modal__preview-warnings">
                 <p v-for="warning in preparationPreview.warnings" :key="`${warning.code}:${warning.source_constraint_key}`">

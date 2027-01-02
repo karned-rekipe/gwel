@@ -34,7 +34,7 @@ const groups = computed(() => groupPreparationTasks(props.placements))
           <ul>
             <li v-for="placement in group" :key="placement.task.uuid"
               :class="{ 'meal-preparations__step--completed': placement.task.status === 'completed' }"
-            >{{ placement.task.label }}</li>
+            ><span v-if="placement.kind === 'following_meal'">Après le repas prévu — </span>{{ placement.task.label }}</li>
           </ul>
         </div>
       </component>

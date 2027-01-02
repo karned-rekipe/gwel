@@ -2,7 +2,7 @@ import { SAME_MEAL_PREPARATION_THRESHOLD_MINUTES } from '../../config/preparatio
 import type { PreparationTask } from '@/types/mealPlan'
 import { isoFromZonedDateTimeLocal, zonedDateTimeLocalFromIso } from '../../utils/zonedDateTime.ts'
 
-export type PreparationTaskPlacementKind = 'previous_meal'
+export type PreparationTaskPlacementKind = 'previous_meal' | 'following_meal'
 
 export interface PreparationTaskPlacement {
   task: PreparationTask
@@ -87,9 +87,18 @@ export const projectPreparationTasksToMealSlots = ({
     const threshold = task.target_slot_code
       ? mealSlotPreparationMinutes[task.target_slot_code] ?? sameMealThresholdMinutes
       : sameMealThresholdMinutes
-    if (leadMinutes <= threshold) continue
-
     if (!visibleDates.has(scheduledDate)) continue
+
+    if (leadMinutes < 0) {
+      // A manual deadline after service must not be shown in the target meal
+      // or attached to a meal from before that deadline.
+      const next = occurrences.find((occurrence) => (
+        occurrence.instantMs >= scheduledAtMs && occurrence.key !== targetKey
+      ))
+      if (next) appendPlacement(placements, next.key, { task, kind: 'following_meal' })
+      continue
+    }
+    if (leadMinutes <= threshold) continue
 
     let previousOccurrence: MealSlotOccurrence | undefined
     for (const occurrence of occurrences) {

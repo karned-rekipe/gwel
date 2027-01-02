@@ -4,7 +4,7 @@ import test from 'node:test'
 
 const source = (path: string) => readFile(new URL(path, import.meta.url), 'utf8')
 
-test('previews generated preparation tasks before confirming a recipe occurrence', async () => {
+test('checks generated preparation tasks before adding a recipe occurrence', async () => {
   const [cell, service] = await Promise.all([
     source('../src/components/planning/MealSlotCell.vue'),
     source('../src/services/mealPlannerService.ts'),
@@ -13,7 +13,7 @@ test('previews generated preparation tasks before confirming a recipe occurrence
   assert.match(cell, /loadPreparationPreview/)
   assert.match(cell, /Aperçu des préparations/)
   assert.match(cell, /:disabled="previewLoading \|\| !preparationPreview"/)
-  assert.match(cell, /@input="preparationPreview = null"/)
+  assert.match(cell, /@input="invalidatePreparationPreview"/)
   assert.match(cell, /uuid: item\.uuid/)
   assert.match(cell, /service_time: pendingServiceTime\.value \|\| null/)
   assert.match(service, /\/preparation-tasks\/preview/)

@@ -25,6 +25,7 @@ export const useHouseholdMembersStore = defineStore('householdMembers', () => {
     error.value = null
     try {
       members.value = await householdMemberService.list()
+      for (const uuid of Object.keys(etags)) delete etags[uuid]
     } catch (err) {
       if (isNotFoundError(err)) {
         members.value = []

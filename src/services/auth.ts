@@ -12,6 +12,7 @@ import { buildEndSessionUrl } from './oidcLogout'
 import { buildOidcEndpoint, buildOidcIssuer } from './oidcEndpoints'
 import { createPkceCodeChallenge } from './pkce'
 import { clearUserScopedStorage } from './userScopedStorage'
+import { imagePersistentCache } from './imagePersistentCache'
 
 const ACCESS_TOKEN_STORAGE_KEY = 'rekipe.access_token'
 const REFRESH_TOKEN_STORAGE_KEY = 'rekipe.refresh_token'
@@ -145,11 +146,12 @@ const clearTokens = (): void => {
   window.localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY)
 }
 
-const clearAuthenticationState = (): void => {
+const clearAuthenticationState = (): Promise<void> => {
   clearTokens()
   clearLegacyAuthorizationTransaction()
   clearOidcTransactions(transactionStorages())
   clearUserScopedStorage(window.localStorage)
+  return imagePersistentCache.clear()
 }
 
 const storeTokens = (tokens: TokenResponse): void => {
@@ -345,8 +347,7 @@ export const getCurrentIdentity = (): AccountIdentity | null => (
 export const observeRemoteLogout = (onLogout: () => void): (() => void) => {
   const listener = (event: StorageEvent): void => {
     if (event.key !== LOGOUT_EVENT_STORAGE_KEY || !event.newValue) return
-    clearAuthenticationState()
-    onLogout()
+    void clearAuthenticationState().finally(onLogout)
   }
   window.addEventListener('storage', listener)
   return () => window.removeEventListener('storage', listener)
@@ -362,7 +363,7 @@ const endSession = async (postLogoutRedirectUri?: string): Promise<never> => {
     idToken,
   })
 
-  clearAuthenticationState()
+  await clearAuthenticationState()
   try {
     window.localStorage.setItem(LOGOUT_EVENT_STORAGE_KEY, String(Date.now()))
   } catch {

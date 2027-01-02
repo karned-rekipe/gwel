@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import RecipeCard from '@/components/molecules/RecipeCard.vue'
 import HouseholdMemberAvatarStack from '@/components/planning/HouseholdMemberAvatarStack.vue'
 import HouseholdMemberPillList from '@/components/planning/HouseholdMemberPillList.vue'
 import IngredientPicker from '@/components/planning/IngredientPicker.vue'
@@ -9,6 +10,7 @@ import MemberSelector from '@/components/planning/MemberSelector.vue'
 import PlanningSourceThumbnails from '@/components/planning/PlanningSourceThumbnails.vue'
 import PlanningRecipePreviewModal from '@/components/planning/PlanningRecipePreviewModal.vue'
 import RecipePicker from '@/components/planning/RecipePicker.vue'
+import { anticipatedPreparationTasks, requiresPreparationReview } from '@/components/planning/preparationPreview'
 import { mealPlannerService } from '@/services/mealPlannerService'
 import {
   mealSlotActions,
@@ -89,8 +91,12 @@ const pendingRecipeFromWishlist = ref(false)
 const pendingServiceTime = ref('')
 const preparationPreview = ref<PreparationPreview | null>(null)
 const previewLoading = ref(false)
+let previewRequestId = 0
 const wishlist = useRecipeWishlistStore()
 const preferencesStore = useTenantPreferencesStore()
+const mealPreparationMinutes = computed(() => (
+  preferencesStore.current?.meal_slots.find((slot) => slot.code === props.slot.slot_code)?.preparation_minutes
+))
 const ingredientCatalog = useIngredientCatalogStore()
 const ingredientWishlist = useIngredientWishlistStore()
 
@@ -203,6 +209,7 @@ const defaultHeadcount = (): string => {
 }
 
 const resetItemForm = (): void => {
+  previewRequestId += 1
   noteInput.value = ''
   selectedIngredient.value = null
   selectedIngredientUuid.value = ''
@@ -242,6 +249,7 @@ const selectAddAction = (mode: MealSlotAddMode | null): void => {
 const closeModal = (): void => {
   previewRecipe.value = null
   isModalOpen.value = false
+  resetItemForm()
 }
 
 const recipeUuidForItem = (item: MealItem): string | null => (
@@ -527,14 +535,18 @@ const setSlotMembers = (memberIds: string[]): void => {
   updateSlotMembers(memberIds)
 }
 
-const formatPreviewDate = (value: string): string => new Intl.DateTimeFormat('fr-FR', {
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-  timeZone: preferencesStore.current?.timezone || 'Europe/Paris',
-}).format(new Date(value))
+const formatPreviewDate = (value: string): string => {
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return 'Date indisponible'
+  return new Intl.DateTimeFormat('fr-FR', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: preferencesStore.current?.timezone || 'Europe/Paris',
+  }).format(date)
+}
 
 const defaultServiceTime = (): string => props.mealLocalTime?.slice(0, 5) || ({
   breakfast: '08:00',
@@ -543,25 +555,36 @@ const defaultServiceTime = (): string => props.mealLocalTime?.slice(0, 5) || ({
   dinner: '20:00',
 }[props.slot.slot_code] ?? '12:00')
 
-const loadPreparationPreview = async (): Promise<void> => {
+const invalidatePreparationPreview = (): void => {
+  previewRequestId += 1
+  preparationPreview.value = null
+  previewLoading.value = false
+}
+
+const loadPreparationPreview = async (addWhenNoReview = false): Promise<void> => {
   const recipe = pendingRecipe.value
   const headcount = requiredItemHeadcount()
   if (!recipe || headcount === null) return
+  const requestId = ++previewRequestId
   previewLoading.value = true
   addError.value = null
   try {
-    preparationPreview.value = await mealPlannerService.previewPreparation({
+    const preview = await mealPlannerService.previewPreparation({
       recipe_uuid: recipe.uuid,
       slot_date: props.slot.date,
       slot_code: props.slot.slot_code,
       service_time: pendingServiceTime.value || null,
       headcount,
     })
+    if (requestId !== previewRequestId) return
+    preparationPreview.value = preview
+    if (addWhenNoReview && !requiresPreparationReview(preview, mealPreparationMinutes.value)) confirmRecipe()
   } catch (err) {
+    if (requestId !== previewRequestId) return
     preparationPreview.value = null
     addError.value = err instanceof Error ? err.message : 'Aperçu des préparations impossible.'
   } finally {
-    previewLoading.value = false
+    if (requestId === previewRequestId) previewLoading.value = false
   }
 }
 
@@ -571,7 +594,7 @@ const selectRecipeForPreview = (recipe: Recipe, fromWishlist = false): boolean =
   pendingRecipe.value = recipe
   pendingRecipeFromWishlist.value = fromWishlist
   pendingServiceTime.value = defaultServiceTime()
-  void loadPreparationPreview()
+  void loadPreparationPreview(true)
   return true
 }
 
@@ -1005,7 +1028,8 @@ const addNote = (): void => {
               <strong>{{ modalSubviewTitle }}</strong>
             </header>
 
-            <section v-if="pendingRecipe" class="meal-slot-modal__preparation-preview" aria-live="polite">
+            <p v-if="pendingRecipe && previewLoading && !preparationPreview" class="meal-slot-modal__state" aria-live="polite">Vérification des préparations…</p>
+            <section v-else-if="pendingRecipe" class="meal-slot-modal__preparation-preview" aria-live="polite">
               <header>
                 <div>
                   <span>Aperçu des préparations</span>
@@ -1020,11 +1044,11 @@ const addNote = (): void => {
                   v-model="pendingServiceTime"
                   type="time"
                   required
-                  @input="preparationPreview = null"
-                  @change="loadPreparationPreview"
+                  @input="invalidatePreparationPreview"
+                  @change="loadPreparationPreview()"
                 />
               </label>
-              <button type="button" :disabled="previewLoading" @click="loadPreparationPreview">
+              <button type="button" :disabled="previewLoading" @click="loadPreparationPreview()">
                 {{ previewLoading ? 'Calcul…' : 'Recalculer' }}
               </button>
 
@@ -1033,8 +1057,8 @@ const addNote = (): void => {
                   {{ warning.message }}
                 </p>
               </div>
-              <ol v-if="preparationPreview?.tasks.length" class="meal-slot-modal__preview-tasks">
-                <li v-for="task in preparationPreview.tasks" :key="task.uuid">
+              <ol v-if="preparationPreview && anticipatedPreparationTasks(preparationPreview, mealPreparationMinutes).length" class="meal-slot-modal__preview-tasks">
+                <li v-for="task in anticipatedPreparationTasks(preparationPreview, mealPreparationMinutes)" :key="task.uuid">
                   <time :datetime="task.scheduled_at">{{ formatPreviewDate(task.scheduled_at) }}</time>
                   <span>{{ task.label }}</span>
                 </li>
@@ -1061,12 +1085,12 @@ const addNote = (): void => {
               <p v-else-if="wishlist.error || ingredientWishlist.error" class="meal-slot-modal__error">{{ wishlist.error || ingredientWishlist.error }}</p>
               <p v-else-if="!wishlist.recipes.length && !ingredientWishlist.ingredients.length" class="meal-slot-modal__state">Aucune recette ni aucun ingrédient dans la liste d’envies.</p>
               <div v-else class="meal-slot-modal__wishlist-grid">
-                <article v-for="recipe in wishlist.recipes" :key="recipe.uuid" class="meal-slot-modal__wishlist-card" @click="addWishlistRecipe(recipe)">
-                  <img v-if="recipe.main_image" v-auth-src="mediaCardImageUrl(recipe.main_image)" :alt="recipe.name" />
-                  <span v-else aria-hidden="true">{{ recipe.name.charAt(0).toLocaleUpperCase('fr-FR') }}</span>
-                  <strong>{{ recipe.name }}</strong>
-                  <small>Recette</small>
-                </article>
+                <RecipeCard
+                  v-for="recipe in wishlist.recipes"
+                  :key="`recipe-${recipe.uuid}`"
+                  :recipe="recipe"
+                  @click="addWishlistRecipe(recipe)"
+                />
                 <article v-for="ingredient in ingredientWishlist.ingredients" :key="ingredient.uuid" class="meal-slot-modal__wishlist-card" @click="addWishlistIngredient(ingredient)">
                   <img v-if="ingredient.media_profile.main_image_uri" v-auth-src="mediaCardImageUrl(ingredient.media_profile.main_image_uri)" :alt="ingredient.name" />
                   <span v-else aria-hidden="true">{{ ingredient.name.charAt(0).toLocaleUpperCase('fr-FR') }}</span>
@@ -2297,10 +2321,14 @@ const addNote = (): void => {
 .meal-slot-modal__wishlist-grid {
   max-height: min(48vh, 460px);
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
   overflow-y: auto;
   padding: 2px 4px 4px 2px;
+}
+
+.meal-slot-modal__wishlist-grid :deep(.recipe-card) {
+  min-height: 242px;
 }
 
 .meal-slot-modal__wishlist-card {
@@ -2403,6 +2431,12 @@ const addNote = (): void => {
 
   .meal-slot-modal__headcount-row button {
     justify-self: start;
+  }
+}
+
+@media (max-width: 640px) {
+  .meal-slot-modal__wishlist-grid {
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   }
 }
 

@@ -2,6 +2,9 @@ import type { ObjectDirective } from 'vue'
 
 import { appConfig } from '@/config/env'
 import { buildAuthorizedHeaders } from '@/services/http'
+import { getCurrentIdentity } from '@/services/auth'
+import { imageCacheKey, imageCacheLifetime, imagePersistentCache } from '@/services/imagePersistentCache'
+import { getActiveTenantId } from '@/services/tenantContext'
 import { ImageRequestPool } from '@/utils/imageRequestPool'
 
 type ImageState = {
@@ -9,6 +12,7 @@ type ImageState = {
   observer: IntersectionObserver | null
   objectUrl: string | null
   sourceUrl: string | null
+  tenantId: string | null
 }
 
 const imageStates = new WeakMap<HTMLImageElement, ImageState>()
@@ -40,17 +44,20 @@ const releaseState = (state: ImageState): void => {
 
 const loadImage = async (element: HTMLImageElement, sourceUrl: string | null): Promise<void> => {
   const normalizedSource = sourceUrl?.trim() || null
+  const tenantId = getActiveTenantId()
   const currentState = imageStates.get(element)
-  if (currentState?.sourceUrl === normalizedSource) return
+  if (currentState?.sourceUrl === normalizedSource && currentState.tenantId === tenantId) return
 
   const state: ImageState = currentState ?? {
     cancel: null,
     observer: null,
     objectUrl: null,
     sourceUrl: null,
+    tenantId: null,
   }
   releaseState(state)
   state.sourceUrl = normalizedSource
+  state.tenantId = tenantId
   imageStates.set(element, state)
 
   element.removeAttribute('data-rekipe-image-error')
@@ -76,18 +83,28 @@ const loadImage = async (element: HTMLImageElement, sourceUrl: string | null): P
     state.observer = null
     try {
       const headers = await buildAuthorizedHeaders()
-      if (cancelled) return
+      if (cancelled || getActiveTenantId() !== tenantId) return
+      const subject = appConfig.authDisabled ? 'local' : getCurrentIdentity()?.subject
+      const cacheKey = imageCacheKey(subject, tenantId, normalizedSource)
       // Include identity and tenant in the transient key: never share private
       // media across authorization contexts, even when URLs are identical.
       const key = JSON.stringify([normalizedSource, headers.Authorization ?? '', headers['X-Rekipe-Tenant-Id'] ?? ''])
       const acquired = requests.acquire(key, async (signal) => {
-        const response = await fetch(normalizedSource, { headers, signal })
+        const cached = cacheKey ? await imagePersistentCache.read(cacheKey) : null
+        if (signal.aborted || getActiveTenantId() !== tenantId) throw new DOMException('Image request cancelled', 'AbortError')
+        if (cached) return cached.blob
+        const response = await fetch(normalizedSource, { headers, signal, cache: 'no-store' })
         if (!response.ok) throw new Error(`Media request failed with status ${response.status}`)
-        return response.blob()
+        const blob = await response.blob()
+        const lifetime = imageCacheLifetime(response.headers.get('Cache-Control'))
+        if (cacheKey && lifetime > 0 && !signal.aborted && getActiveTenantId() === tenantId) {
+          void imagePersistentCache.write(cacheKey, blob, lifetime, () => getActiveTenantId() === tenantId)
+        }
+        return blob
       })
       release = acquired.release
       const blob = await acquired.promise
-      if (cancelled) return
+      if (cancelled || getActiveTenantId() !== tenantId) return
       const objectUrl = URL.createObjectURL(blob)
       state.objectUrl = objectUrl
       element.src = objectUrl

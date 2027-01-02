@@ -74,10 +74,7 @@ test('projects longer preparations onto the latest preceding visible meal', () =
       ['cooking', 'previous_meal'],
     ],
   )
-  assert.deepEqual(
-    placements.get('2026-12-16:lunch')?.map(({ task, kind }) => [task.uuid, kind]),
-    [['mushrooms', 'target_meal']],
-  )
+  assert.equal(placements.get('2026-12-16:lunch'), undefined)
 })
 
 test('allows the centralized threshold to be replaced by a future tenant preference', () => {
@@ -89,6 +86,13 @@ test('allows the centralized threshold to be replaced by a future tenant prefere
 
   assert.equal(project([task]).size, 0)
   assert.equal(project([task], 60).get('2026-12-15:dinner')?.[0]?.kind, 'previous_meal')
+})
+
+test('uses the target meal duration even when another meal has a different duration', () => {
+  const task = preparationTask({ uuid: 'seventy-five', scheduled_at: '2026-12-16T09:45:00.000Z' })
+  const options = { tasks: [task], slotDates: ['2026-12-15', '2026-12-16'], slotCodes: ['lunch', 'dinner'], timezone: 'Europe/Paris' }
+  assert.equal(projectPreparationTasksToMealSlots({ ...options, mealSlotPreparationMinutes: { lunch: 90, dinner: 30 } }).size, 0)
+  assert.equal(projectPreparationTasksToMealSlots({ ...options, mealSlotPreparationMinutes: { lunch: 30, dinner: 120 } }).get('2026-12-15:dinner')?.[0]?.task.uuid, 'seventy-five')
 })
 
 test('does not let a long preparation reveal steps of another occurrence of the same recipe', () => {

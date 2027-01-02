@@ -117,6 +117,9 @@ const preparationTasksBySlot = computed(() => projectPreparationTasksToMealSlots
   slotDates: [selectedDate.value],
   slotCodes: availableMealSlots.value.map((slot) => slot.code),
   mealSlotTimes: mealSlotTimes.value,
+  mealSlotPreparationMinutes: Object.fromEntries((preferencesStore.current?.meal_slots ?? [])
+    .filter((slot) => slot.preparation_minutes !== undefined)
+    .map((slot) => [slot.code, slot.preparation_minutes!])),
   timezone: preferencesStore.current?.timezone || 'Europe/Paris',
 }))
 
